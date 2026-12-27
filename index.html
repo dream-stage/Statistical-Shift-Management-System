@@ -107,6 +107,7 @@
             <option value="kikuyo">熊本県菊陽</option>
             <option value="miyakonojo">都城</option>
             <option value="kagoshima">鹿児島</option>
+            <option value="input">入力</option>
           </select>
         </div>
 
@@ -411,8 +412,8 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'ds_pachinko_shift_system_v34';
-    const SETTINGS_KEY = 'ds_pachinko_settings_v1';
+    const STORAGE_KEY = 'ds_pachinko_shift_system_v38';
+    const SETTINGS_KEY = 'ds_pachinko_settings_v2';
 
     const AREAS = {
       nishi: '熊本市西区',
@@ -421,7 +422,8 @@
       mifune: '熊本県御船',
       kikuyo: '熊本県菊陽',
       miyakonojo: '都城',
-      kagoshima: '鹿児島'
+      kagoshima: '鹿児島',
+      input: '入力'
     };
 
     const MONTHS = {
@@ -441,7 +443,8 @@
       mifune: 'bg-[#ffff70] text-slate-900',      // 熊本県御船：黄
       kikuyo: 'bg-[#6bff6b] text-slate-900',      // 熊本県菊陽：緑
       miyakonojo: 'bg-[#ffb366] text-slate-900',  // 都城：オレンジ
-      kagoshima: 'bg-[#c4b5fd] text-slate-900'    // 鹿児島：紫
+      kagoshima: 'bg-[#c4b5fd] text-slate-900',   // 鹿児島：紫
+      input: 'bg-slate-200 text-slate-900'        // 入力：グレー
     };
 
     // 個人別シフト表のヘッダー用フルネーム対応（未登録は姓のまま表示）
@@ -470,7 +473,12 @@
       '若林': 'bg-emerald-50 text-emerald-800 border-emerald-200',
       '池田': 'bg-rose-50 text-rose-800 border-rose-200',
       '清水': 'bg-cyan-50 text-cyan-800 border-cyan-200',
-      '内村': 'bg-indigo-50 text-indigo-800 border-indigo-200'
+      '内村': 'bg-indigo-50 text-indigo-800 border-indigo-200',
+      '榎本': 'bg-teal-50 text-teal-800 border-teal-200',
+      '木村': 'bg-amber-50 text-amber-800 border-amber-200',
+      '松田': 'bg-pink-50 text-pink-800 border-pink-200',
+      '毛利': 'bg-violet-50 text-violet-800 border-violet-200',
+      '多賀': 'bg-rose-50 text-rose-700 border-rose-200'
     };
 
     // 初期データ生成
@@ -544,6 +552,14 @@
       sepKagoshima[21]=['池田','池田','池田']; sepKagoshima[22]=['若林','若林','尾﨑']; sepKagoshima[23]=['池田','池田','池田']; sepKagoshima[24]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[25]=['若林','若林','若林'];
       sepKagoshima[26]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[27]=['池田','池田','池田']; sepKagoshima[28]=['若林','若林','若林']; sepKagoshima[29]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[30]=['若林','若林','若林'];
 
+      const sepInput = shifts['2026-09'].input;
+      sepInput[1]=['山本','榎本','松田']; sepInput[2]=['榎本','尾﨑','松田']; sepInput[3]=['山本','榎本','松田']; sepInput[4]=['山本','山本','松田']; sepInput[5]=['榎本','榎本','松田'];
+      sepInput[6]=['木村','木村','松田']; sepInput[7]=['山本','榎本','松田']; sepInput[8]=['山本','榎本','松田']; sepInput[9]=['山本','尾﨑','松田']; sepInput[10]=['榎本','榎本','松田'];
+      sepInput[11]=['山本','榎本','榎本']; sepInput[12]=['榎本','榎本','山本']; sepInput[13]=['木村','木村','松田']; sepInput[14]=['木村','山本','松田']; sepInput[15]=['山本','榎本','松田'];
+      sepInput[16]=['榎本','榎本','松田']; sepInput[17]=['山本','尾﨑','松田']; sepInput[18]=['山本','榎本','榎本']; sepInput[19]=['榎本','榎本','榎本']; sepInput[20]=['木村','木村','榎本'];
+      sepInput[21]=['山本','榎本','榎本']; sepInput[22]=['山本','榎本','山本']; sepInput[23]=['木村','木村','山本']; sepInput[24]=['榎本','榎本','松田']; sepInput[25]=['山本','榎本','松田'];
+      sepInput[26]=['榎本','榎本','松田']; sepInput[27]=['木村','木村','毛利']; sepInput[28]=['山本','榎本','松田']; sepInput[29]=['山本','榎本','松田']; sepInput[30]=['榎本','榎本','松田'];
+
       // === 2026年10月 ===
       const octNishi = shifts['2026-10'].nishi;
       octNishi[1]=['佐川','佐川','大塚']; octNishi[2]=['糸原','秋山(恵)','糸原']; octNishi[3]=['佐川','佐川','佐川']; octNishi[4]=['佐川','糸原','糸原']; octNishi[5]=['佐川','糸原','糸原'];
@@ -600,6 +616,14 @@
       octKagoshima[16]=['尾﨑','尾﨑','尾﨑']; octKagoshima[17]=['若林','若林','若林']; octKagoshima[18]=['池田','池田','池田']; octKagoshima[19]=['若林','若林','若林']; octKagoshima[20]=['尾﨑','尾﨑','尾﨑'];
       octKagoshima[21]=['若林','若林','若林']; octKagoshima[22]=['尾﨑','尾﨑','尾﨑']; octKagoshima[23]=['尾﨑','尾﨑','尾﨑']; octKagoshima[24]=['若林','若林','若林']; octKagoshima[25]=['尾﨑','尾﨑','尾﨑'];
       octKagoshima[26]=['若林','若林','若林']; octKagoshima[27]=['尾﨑','尾﨑','尾﨑']; octKagoshima[28]=['若林','若林','若林']; octKagoshima[29]=['尾﨑','尾﨑','尾﨑']; octKagoshima[30]=['尾﨑','尾﨑','尾﨑']; octKagoshima[31]=['若林','若林','若林'];
+
+      const octInput = shifts['2026-10'].input;
+      octInput[1]=['山本','榎本','松田']; octInput[2]=['山本','榎本','松田']; octInput[3]=['榎本','榎本','松田']; octInput[4]=['木村','榎本','榎本']; octInput[5]=['山本','榎本','松田'];
+      octInput[6]=['山本','榎本','松田']; octInput[7]=['榎本','榎本','松田']; octInput[8]=['山本','榎本','松田']; octInput[9]=['山本','山本','多賀']; octInput[10]=['榎本','山本','山本'];
+      octInput[11]=['木村','木村','榎本']; octInput[12]=['木村','榎本','松田']; octInput[13]=['山本','榎本','松田']; octInput[14]=['榎本','榎本','松田']; octInput[15]=['山本','榎本','松田'];
+      octInput[16]=['山本','榎本','松田']; octInput[17]=['榎本','尾﨑','山本']; octInput[18]=['木村','木村','多賀']; octInput[19]=['山本','榎本','松田']; octInput[20]=['山本','榎本','松田'];
+      octInput[21]=['榎本','榎本','松田']; octInput[22]=['山本','山本','松田']; octInput[23]=['山本','榎本','松田']; octInput[24]=['榎本','尾﨑','榎本']; octInput[25]=['木村','毛利','榎本'];
+      octInput[26]=['多賀','榎本','松田']; octInput[27]=['山本','榎本','松田']; octInput[28]=['水上','水上','松田']; octInput[29]=['榎本','榎本','松田']; octInput[30]=['山本','榎本','松田']; octInput[31]=['山本','尾﨑','榎本'];
 
       // === 2026年11月 ===
       const novNishi = shifts['2026-11'].nishi;
@@ -658,6 +682,14 @@
       novKagoshima[21]=['若林','若林','若林']; novKagoshima[22]=['尾﨑','尾﨑','尾﨑']; novKagoshima[23]=['若林','若林','若林']; novKagoshima[24]=['尾﨑','尾﨑','尾﨑']; novKagoshima[25]=['若林','若林','若林'];
       novKagoshima[26]=['尾﨑','尾﨑','尾﨑']; novKagoshima[27]=['尾﨑','尾﨑','尾﨑']; novKagoshima[28]=['若林','若林','若林']; novKagoshima[29]=['池田','池田','池田']; novKagoshima[30]=['若林','若林','若林'];
 
+      const novInput = shifts['2026-11'].input;
+      novInput[1]=['木村','木村','榎本']; novInput[2]=['山本','山本','松田']; novInput[3]=['木村','榎本','松田']; novInput[4]=['榎本','榎本','松田']; novInput[5]=['山本','榎本','松田'];
+      novInput[6]=['山本','榎本','山本']; novInput[7]=['榎本','榎本','榎本']; novInput[8]=['木村','榎本','榎本']; novInput[9]=['山本','榎本','松田']; novInput[10]=['山本','榎本','松田'];
+      novInput[11]=['水上','榎本','松田']; novInput[12]=['水上','榎本','松田']; novInput[13]=['山本','山本','松田']; novInput[14]=['榎本','榎本','榎本']; novInput[15]=['松田','榎本','榎本'];
+      novInput[16]=['水上','榎本','松田']; novInput[17]=['水上','山本','松田']; novInput[18]=['榎本','榎本','松田']; novInput[19]=['山本','榎本','松田']; novInput[20]=['水上','尾﨑','松田'];
+      novInput[21]=['榎本','榎本','松田']; novInput[22]=['木村','木村','榎本']; novInput[23]=['毛利','榎本','榎本']; novInput[24]=['水上','山本','松田']; novInput[25]=['榎本','榎本','松田'];
+      novInput[26]=['山本','尾﨑','松田']; novInput[27]=['水上','榎本','松田']; novInput[28]=['榎本','榎本','榎本']; novInput[29]=['木村','毛利','榎本']; novInput[30]=['水上','山本','松田'];
+
       // === 2026年12月 ===
       const decNishi = shifts['2026-12'].nishi;
       decNishi[1]=['大塚','大塚','大塚']; decNishi[2]=['佐川','糸原','糸原']; decNishi[3]=['大塚','糸原','大塚']; decNishi[4]=['大塚','大塚','糸原']; decNishi[5]=['佐川','糸原','糸原'];
@@ -714,6 +746,14 @@
       decKagoshima[16]=['若林','若林','若林']; decKagoshima[17]=['尾﨑','尾﨑','尾﨑']; decKagoshima[18]=['尾﨑','尾﨑','尾﨑']; decKagoshima[19]=['若林','若林','若林']; decKagoshima[20]=['池田','池田','池田'];
       decKagoshima[21]=['若林','若林','若林']; decKagoshima[22]=['尾﨑','尾﨑','尾﨑']; decKagoshima[23]=['若林','若林','若林']; decKagoshima[24]=['尾﨑','尾﨑','尾﨑']; decKagoshima[25]=['尾﨑','尾﨑','尾﨑'];
       decKagoshima[26]=['若林','若林','若林']; decKagoshima[27]=['池田','池田','池田']; decKagoshima[28]=['若林','若林','若林']; decKagoshima[29]=['尾﨑','尾﨑','尾﨑']; decKagoshima[30]=['池田','若林','若林']; decKagoshima[31]=['尾﨑','尾﨑','尾﨑'];
+
+      const decInput = shifts['2026-12'].input;
+      decInput[1]=['水上','榎本','松田']; decInput[2]=['水上','榎本','松田']; decInput[3]=['榎本','榎本','松田']; decInput[4]=['山本','山本','山本']; decInput[5]=['榎本','山本','山本'];
+      decInput[6]=['木村','木村','山本']; decInput[7]=['山本','山本','松田']; decInput[8]=['山本','榎本','松田']; decInput[9]=['水上','尾﨑','松田']; decInput[10]=['榎本','榎本','松田'];
+      decInput[11]=['水上','榎本','松田']; decInput[12]=['榎本','榎本','榎本']; decInput[13]=['木村','毛利','榎本']; decInput[14]=['水上','榎本','松田']; decInput[15]=['山本','榎本','松田'];
+      decInput[16]=['榎本','尾﨑','松田']; decInput[17]=['山本','山本','山本']; decInput[18]=['榎本','榎本','山本']; decInput[19]=['榎本','榎本','榎本']; decInput[20]=['木村','木村','榎本'];
+      decInput[21]=['山本','榎本','松田']; decInput[22]=['水上','榎本','松田']; decInput[23]=['榎本','榎本','松田']; decInput[24]=['山本','榎本','松田']; decInput[25]=['山本','山本','山本'];
+      decInput[26]=['榎本','榎本','山本']; decInput[27]=['木村','毛利','0']; decInput[28]=['0','0','0']; decInput[29]=['0','0','0']; decInput[30]=['榎本','榎本','榎本']; decInput[31]=['0','榎本','榎本'];
 
       return shifts;
     }
@@ -829,8 +869,9 @@
           minami:     { pay: 800,  bill: 190000 },
           mifune:     { pay: 800,  bill: 0 },
           kikuyo:     { pay: 1600, bill: 210000 },
-          miyakonojo: { pay: 1000, bill: 160000 },
-          kagoshima:  { pay: 1000, bill: 200000 }
+          miyakonojo: { pay: 1200, bill: 160000 },
+          kagoshima:  { pay: 1500, bill: 200000 },
+          input:      { pay: 540,  bill: 0 }
         },
         staffRates: {}
       };
@@ -1530,8 +1571,8 @@
       const issueDateSlash = `${payY}/${String(payM).padStart(2, '0')}/${String(payD).padStart(2, '0')}`;
       const payDateJp = `${payY}年${payM}月${payD}日`;
 
-      // 明細行（全7エリアのうち稼働があるものを出力）
-      const areaOrder = ['nishi', 'higashi', 'minami', 'mifune', 'kikuyo', 'miyakonojo', 'kagoshima'];
+      // 明細行（全8エリアのうち稼働があるものを出力）
+      const areaOrder = ['nishi', 'higashi', 'minami', 'mifune', 'kikuyo', 'miyakonojo', 'kagoshima', 'input'];
       const activeRows = [];
       let subTotalAmount = 0;
       let subTotalCount = 0;
@@ -1544,7 +1585,7 @@
           subTotalAmount += amount;
           subTotalCount += count;
           activeRows.push({
-            areaName: `${AREAS[aKey]}エリア`,
+            areaName: aKey === 'input' ? AREAS[aKey] : `${AREAS[aKey]}エリア`,
             unitPrice,
             count,
             amount
@@ -1937,7 +1978,7 @@ function doPost(e) {
 function updateShiftListSheet(shiftData) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const listSheet = ss.getSheetByName('シフト一覧') || ss.insertSheet('シフト一覧');
-  const areaKeys = ['nishi', 'higashi', 'minami', 'mifune', 'kikuyo', 'miyakonojo', 'kagoshima'];
+  const areaKeys = ['nishi', 'higashi', 'minami', 'mifune', 'kikuyo', 'miyakonojo', 'kagoshima', 'input'];
   const areaLabels = {
     nishi: '熊本市西区',
     higashi: '熊本市東区',
@@ -1945,7 +1986,8 @@ function updateShiftListSheet(shiftData) {
     mifune: '熊本県御船',
     kikuyo: '熊本県菊陽',
     miyakonojo: '都城',
-    kagoshima: '鹿児島'
+    kagoshima: '鹿児島',
+    input: '入力'
   };
   const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -1957,7 +1999,8 @@ function updateShiftListSheet(shiftData) {
     mifune: '#ffff70',     // 熊本県御船：黄
     kikuyo: '#6bff6b',     // 熊本県菊陽：緑
     miyakonojo: '#ffb366', // 都城：オレンジ
-    kagoshima: '#c4b5fd'   // 鹿児島：紫
+    kagoshima: '#c4b5fd',  // 鹿児島：紫
+    input: '#e2e8f0'       // 入力：グレー
   };
 
   // スタッフ別のセル背景色・文字色（アプリのバッジカラーと統一）
@@ -1981,7 +2024,12 @@ function updateShiftListSheet(shiftData) {
     '若林':    { bg: '#ecfdf5', fg: '#065f46' },
     '池田':    { bg: '#fff1f2', fg: '#9f1239' },
     '清水':    { bg: '#ecfeff', fg: '#155e75' },
-    '内村':    { bg: '#eef2ff', fg: '#3730a3' }
+    '内村':    { bg: '#eef2ff', fg: '#3730a3' },
+    '榎本':    { bg: '#f0fdfa', fg: '#115e59' },
+    '木村':    { bg: '#fffbeb', fg: '#92400e' },
+    '松田':    { bg: '#fdf2f8', fg: '#9d174d' },
+    '毛利':    { bg: '#f5f3ff', fg: '#5b21b6' },
+    '多賀':    { bg: '#fff1f2', fg: '#be123c' }
   };
 
   // 1行目：エリア名ヘッダー、2行目：朝/昼/夜ヘッダー
