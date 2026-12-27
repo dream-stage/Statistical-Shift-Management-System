@@ -1,0 +1,2236 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>統計シフト管理システム</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #f8fafc;
+      color: #1e293b;
+    }
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .table-sticky-header th {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .table-sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 10;
+    }
+    @media print {
+      header, #navTabs, .no-print, #toast {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+      }
+      main {
+        padding: 0 !important;
+        max-width: 100% !important;
+      }
+      .print-area {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ヘッダー -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="bg-indigo-600 p-2 rounded-lg">
+          <i class="fa-solid fa-calendar-days text-xl"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight">統計シフト管理システム</h1>
+          <p class="text-xs text-slate-400">全7エリア 統合シフト管理・稼働統計ダッシュボード</p>
+        </div>
+      </div>
+
+      <!-- コントロール -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <!-- 対象月選択 -->
+        <div class="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700">
+          <label for="monthSelect" class="text-xs text-slate-400 px-2 font-medium">対象月</label>
+          <select id="monthSelect" class="bg-slate-900 text-white text-sm font-semibold rounded px-2.5 py-1.5 border border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+            <option value="2026-09">2026年9月</option>
+            <option value="2026-10">2026年10月</option>
+            <option value="2026-11">2026年11月</option>
+            <option value="2026-12" selected>2026年12月</option>
+          </select>
+          <button id="addNextMonthBtn" type="button" title="翌月のシフト表を新規作成" class="ml-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded transition flex items-center gap-1 whitespace-nowrap">
+            <i class="fa-solid fa-plus"></i>
+            <span>翌月作成</span>
+          </button>
+        </div>
+
+        <!-- エリア選択 -->
+        <div class="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700">
+          <label for="areaSelect" class="text-xs text-slate-400 px-2 font-medium">エリア</label>
+          <select id="areaSelect" class="bg-slate-900 text-white text-sm font-semibold rounded px-2.5 py-1.5 border border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+            <option value="all">すべて</option>
+            <option value="nishi">熊本市西区</option>
+            <option value="higashi">熊本市東区</option>
+            <option value="minami">熊本市南区</option>
+            <option value="mifune">熊本県御船</option>
+            <option value="kikuyo">熊本県菊陽</option>
+            <option value="miyakonojo">都城</option>
+            <option value="kagoshima">鹿児島</option>
+          </select>
+        </div>
+
+        <!-- アクションボタン -->
+        <div class="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700 gap-1">
+          <button id="pullSheetHeaderBtn" type="button" title="スプレッドシートから読込" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-2.5 py-1.5 rounded transition flex items-center gap-1 whitespace-nowrap">
+            <i class="fa-solid fa-cloud-arrow-down"></i>
+            <span>読込</span>
+          </button>
+          <button id="syncSheetBtn" type="button" title="スプレッドシートへデータを送信" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium px-2.5 py-1.5 rounded transition flex items-center gap-1 whitespace-nowrap">
+            <i class="fa-solid fa-cloud-arrow-up"></i>
+            <span>送信</span>
+          </button>
+          <button id="openGasModalBtn" type="button" title="スプレッドシート連携（GAS）設定" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium px-2.5 py-1.5 rounded transition flex items-center gap-1 whitespace-nowrap">
+            <i class="fa-solid fa-table"></i>
+            <span>GAS設定</span>
+          </button>
+        </div>
+        <button id="exportCsvBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm">
+          <i class="fa-solid fa-file-csv"></i>
+          <span>CSV出力</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ナビゲーションタブ -->
+    <div id="navTabs" class="bg-slate-800 border-t border-slate-700">
+      <div class="max-w-[1600px] mx-auto px-4 flex overflow-x-auto gap-1 py-1.5">
+        <button data-tab="shift" class="tab-btn active px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 bg-indigo-600 text-white">
+          <i class="fa-solid fa-table"></i> 1. シフト管理表
+        </button>
+        <button data-tab="personal" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 text-slate-300 hover:bg-slate-700 hover:text-white">
+          <i class="fa-solid fa-user-clock"></i> 2. 個人別シフト表
+        </button>
+        <button data-tab="payslip" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 text-slate-300 hover:bg-slate-700 hover:text-white">
+          <i class="fa-solid fa-file-invoice-dollar"></i> 3. 支払明細書
+        </button>
+        <button data-tab="invoice" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 text-slate-300 hover:bg-slate-700 hover:text-white">
+          <i class="fa-solid fa-file-invoice"></i> 4. 請求書
+        </button>
+        <button data-tab="settings" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 text-slate-300 hover:bg-slate-700 hover:text-white">
+          <i class="fa-solid fa-gear"></i> 5. 単価・設定
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 flex flex-col gap-5">
+
+    <!-- ==================== TAB 1: シフト管理表 ==================== -->
+    <div id="tab-shift" class="tab-panel flex flex-col gap-5">
+      <!-- 統計サマリーカード -->
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="summaryCards">
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+          <p class="text-xs text-slate-500 font-medium">表示エリア</p>
+          <p id="statAreaName" class="text-base sm:text-lg font-bold text-slate-800">-</p>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+          <p class="text-xs text-slate-500 font-medium">稼働スタッフ数</p>
+          <p id="statStaffCount" class="text-base sm:text-lg font-bold text-slate-800">-</p>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+          <p class="text-xs text-slate-500 font-medium">総稼働枠数</p>
+          <p id="statTotalSlots" class="text-base sm:text-lg font-bold text-indigo-600">-</p>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+          <p class="text-xs text-slate-500 font-medium">対象日数</p>
+          <p id="statDaysCount" class="text-base sm:text-lg font-bold text-slate-800">-</p>
+        </div>
+      </section>
+
+      <!-- シフト表本体 -->
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+          <h2 id="tableTitle" class="font-bold text-slate-800 text-base sm:text-lg">シフト表</h2>
+          <span class="text-xs text-slate-500">セルをクリックして直接編集できます（自動保存）</span>
+        </div>
+        <div class="overflow-x-auto max-h-[650px]">
+          <table class="w-full text-xs sm:text-sm text-center border-collapse">
+            <thead class="bg-slate-100 text-slate-700 font-semibold border-b border-slate-300 table-sticky-header">
+              <tr>
+                <th class="py-2.5 px-3 w-14 border-r border-slate-200 table-sticky-col bg-slate-100">日</th>
+                <th class="py-2.5 px-3 w-14 border-r border-slate-200">曜日</th>
+                <th class="py-2.5 px-3 border-r border-slate-200">朝 (11:00)</th>
+                <th class="py-2.5 px-3 border-r border-slate-200">昼 (15:00)</th>
+                <th class="py-2.5 px-3">夜 (19:00)</th>
+              </tr>
+            </thead>
+            <tbody id="shiftTableBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== TAB 2: 個人別シフト表 ==================== -->
+    <div id="tab-personal" class="tab-panel hidden flex flex-col gap-5">
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <label for="personalStaffSelect" class="text-sm font-bold text-slate-700">対象スタッフ（全7エリア横断）:</label>
+          <select id="personalStaffSelect" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <!-- JS生成 -->
+          </select>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="personalSummaryBadge" class="text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-lg border border-indigo-200">合計: 0枠</span>
+          <button onclick="window.print()" class="no-print bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-lg transition flex items-center gap-1.5">
+            <i class="fa-solid fa-print"></i> 印刷
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden print-area">
+        <div class="px-5 py-4 border-b border-slate-300 bg-white text-center">
+          <h2 id="personalTableTitle" class="font-bold text-slate-900 text-xl sm:text-2xl tracking-wide">2026.12月個人別シフト表</h2>
+        </div>
+        <div class="px-5 py-2.5 border-b border-slate-300 bg-slate-50 text-center">
+          <p id="personalStaffNameHeader" class="font-bold text-slate-800 text-base sm:text-lg">-</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs sm:text-sm text-center border-collapse border border-slate-300">
+            <thead class="bg-slate-50 text-slate-800 font-semibold border-b border-slate-400">
+              <tr>
+                <th class="py-2 px-2 w-12 border border-slate-300">日</th>
+                <th class="py-2 px-2 w-12 border border-slate-300">曜日</th>
+                <th class="py-2 px-2 border border-slate-300" colspan="3">11:00</th>
+                <th class="py-2 px-2 border border-slate-300" colspan="3">15:00</th>
+                <th class="py-2 px-2 border border-slate-300" colspan="3">19:00</th>
+              </tr>
+            </thead>
+            <tbody id="personalShiftBody" class="divide-y divide-slate-300"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 3: 支払明細書 ==================== -->
+    <div id="tab-payslip" class="tab-panel hidden flex flex-col gap-5">
+      <div class="no-print bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <label for="payslipStaffSelect" class="text-sm font-bold text-slate-700">対象スタッフ:</label>
+          <select id="payslipStaffSelect" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+        </div>
+        <button onclick="window.print()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm">
+          <i class="fa-solid fa-print"></i> 支払明細書を印刷 / PDF保存
+        </button>
+      </div>
+
+      <div id="payslipContainer" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 sm:p-10 max-w-4xl w-full mx-auto print-area">
+        <!-- JS生成 -->
+      </div>
+    </div>
+
+    <!-- ==================== TAB 4: 請求書 ==================== -->
+    <div id="tab-invoice" class="tab-panel hidden flex flex-col gap-5">
+      <div class="no-print bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3 text-sm">
+          <label class="font-bold text-slate-700">請求先:</label>
+          <input id="invoiceClientInput" type="text" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-medium text-slate-800 w-56" placeholder="(有)インターメディエイト">
+          <label class="font-bold text-slate-700 ml-2">支払期限:</label>
+          <input id="invoiceDueInput" type="text" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-medium text-slate-800 w-36" placeholder="2026/10/10">
+        </div>
+        <button onclick="window.print()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm">
+          <i class="fa-solid fa-print"></i> 請求書・明細を印刷 / PDF保存
+        </button>
+      </div>
+
+      <div id="invoiceContainer" class="flex flex-col gap-8 max-w-5xl w-full mx-auto print-area">
+        <!-- JS生成（1ページ目：請求書 / 2ページ目：請求書明細） -->
+      </div>
+    </div>
+
+    <!-- ==================== TAB 5: 単価・設定 ==================== -->
+    <div id="tab-settings" class="tab-panel hidden flex flex-col gap-5">
+      <!-- 請求・会社基本設定 -->
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col gap-4">
+        <h2 class="font-bold text-slate-800 text-base border-b border-slate-200 pb-2 flex items-center gap-2">
+          <i class="fa-solid fa-building text-indigo-500"></i> 請求エリア・会社情報設定
+        </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">熊本市西区・東区(税抜)</label>
+            <input id="setCourseNishiHigashi" type="number" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-right font-semibold">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">熊本市南区(税抜)</label>
+            <input id="setCourseMinamiMifune" type="number" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-right font-semibold">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">菊陽(税抜)</label>
+            <input id="setCourseKikuyo" type="number" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-right font-semibold">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">鹿児島(税抜)</label>
+            <input id="setCourseKagoshima" type="number" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-right font-semibold">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">都城(税抜)</label>
+            <input id="setCourseMiyakonojo" type="number" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-right font-semibold">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">消費税率 (%)</label>
+            <input id="setTaxRate" type="number" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-right font-semibold">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm mt-2">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">自社名 / 屋号</label>
+            <input id="setCompanyName" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">適格請求書登録番号（インボイス）</label>
+            <input id="setInvoiceNum" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">住所・連絡先</label>
+            <textarea id="setCompanyAddr" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">振込先口座</label>
+            <textarea id="setBankInfo" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end">
+          <button id="saveGeneralSettingsBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition">
+            基本設定を保存
+          </button>
+        </div>
+      </section>
+
+      <!-- エリア別 請求金額・支払単価設定 -->
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+          <h2 class="font-bold text-slate-800 text-base flex items-center gap-2">
+            <i class="fa-solid fa-map-location-dot text-indigo-500"></i> 支払単価設定
+          </h2>
+          <span class="text-xs text-slate-400">変更すると「支払明細書」に自動反映・保存</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs sm:text-sm">
+            <thead class="bg-slate-50 text-slate-600">
+              <tr class="border-b border-slate-200">
+                <th class="py-2.5 px-3 text-left">エリア名</th>
+                <th class="py-2.5 px-3 text-right">支払単価（円 / 1枠・税込）</th>
+              </tr>
+            </thead>
+            <tbody id="areaRatesBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Googleスプレッドシート連携（GAS）モーダル -->
+  <div id="gasModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 max-w-2xl w-full p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h2 class="font-bold text-slate-800 text-base flex items-center gap-2">
+          <i class="fa-solid fa-table text-emerald-600"></i> Googleスプレッドシート連携（GAS）
+        </h2>
+        <div class="flex items-center gap-3">
+          <span id="sheetSyncStatus" class="text-xs font-medium text-slate-500">未設定</span>
+          <button id="closeGasModalBtn" type="button" class="text-slate-400 hover:text-slate-700 text-lg px-1" aria-label="閉じる">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+      <div class="flex flex-col gap-2 text-sm">
+        <label class="block text-xs font-medium text-slate-500">GAS ウェブアプリURL（デプロイ後に発行されるURL）</label>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="setGasUrl" type="url" placeholder="https://script.google.com/macros/s/xxxxx/exec" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <button id="saveGasUrlBtn" type="button" class="bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold px-4 py-2 rounded-lg transition whitespace-nowrap">URL保存</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button id="pullFromSheetBtn" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1.5">
+          <i class="fa-solid fa-cloud-arrow-down"></i> スプレッドシートから読込
+        </button>
+        <button id="pushToSheetBtn" type="button" class="bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1.5">
+          <i class="fa-solid fa-cloud-arrow-up"></i> スプレッドシートへ送信（保存）
+        </button>
+        <button id="copyGasCodeBtn" type="button" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1.5 border border-slate-300">
+          <i class="fa-solid fa-copy"></i> GASコードをコピー
+        </button>
+      </div>
+      <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 leading-relaxed">
+        <p class="font-bold text-slate-700 mb-1">設定手順：</p>
+        <ol class="list-decimal list-inside space-y-1">
+          <li>Googleスプレッドシートを開き、メニュー「拡張機能」→「Apps Script」をクリック。</li>
+          <li>上の「GASコードをコピー」ボタンを押し、エディタに貼り付けて保存。</li>
+          <li>右上「デプロイ」→「新しいデプロイ」→種類「ウェブアプリ」（アクセスできるユーザー：全員）でデプロイ。</li>
+          <li>発行されたURLを上の欄に貼り付けて「URL保存」を押せば連携完了です。</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="fixed bottom-5 right-5 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 flex items-center gap-2 z-50">
+    <i class="fa-solid fa-circle-check text-emerald-400"></i>
+    <span id="toastMsg">保存しました</span>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'ds_pachinko_shift_system_v34';
+    const SETTINGS_KEY = 'ds_pachinko_settings_v1';
+
+    const AREAS = {
+      nishi: '熊本市西区',
+      higashi: '熊本市東区',
+      minami: '熊本市南区',
+      mifune: '熊本県御船',
+      kikuyo: '熊本県菊陽',
+      miyakonojo: '都城',
+      kagoshima: '鹿児島'
+    };
+
+    const MONTHS = {
+      '2026-09': { year: 2026, month: 9, days: 30, holidays: [21, 22, 23] },
+      '2026-10': { year: 2026, month: 10, days: 31, holidays: [12] },
+      '2026-11': { year: 2026, month: 11, days: 30, holidays: [3, 23] },
+      '2026-12': { year: 2026, month: 12, days: 31, holidays: [] }
+    };
+
+    const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+
+    // 個人別シフト表用のエリア別背景色（画像形式準拠）
+    const PERSONAL_AREA_STYLES = {
+      nishi: 'bg-white text-slate-900',           // 熊本市西区：白
+      higashi: 'bg-[#ff7272] text-slate-900',     // 熊本市東区：赤
+      minami: 'bg-[#00a2ff] text-slate-900',      // 熊本市南区：青
+      mifune: 'bg-[#ffff70] text-slate-900',      // 熊本県御船：黄
+      kikuyo: 'bg-[#6bff6b] text-slate-900',      // 熊本県菊陽：緑
+      miyakonojo: 'bg-[#ffb366] text-slate-900',  // 都城：オレンジ
+      kagoshima: 'bg-[#c4b5fd] text-slate-900'    // 鹿児島：紫
+    };
+
+    // 個人別シフト表のヘッダー用フルネーム対応（未登録は姓のまま表示）
+    const STAFF_FULL_NAMES = {
+      '大塚': '大塚 衣子'
+    };
+
+    // スタッフ別の控えめなバッジカラー生成
+    const STAFF_COLORS = {
+      '大塚': 'bg-blue-50 text-blue-700 border-blue-200',
+      '佐川': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      '糸原': 'bg-purple-50 text-purple-700 border-purple-200',
+      '渋谷': 'bg-amber-50 text-amber-700 border-amber-200',
+      '松野': 'bg-rose-50 text-rose-700 border-rose-200',
+      '松井': 'bg-cyan-50 text-cyan-700 border-cyan-200',
+      '三笘': 'bg-orange-50 text-orange-700 border-orange-200',
+      '水上': 'bg-teal-50 text-teal-700 border-teal-200',
+      '秋山(美)': 'bg-pink-50 text-pink-700 border-pink-200',
+      '秋山(恵)': 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
+      '下沖': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      '塩見': 'bg-sky-50 text-sky-700 border-sky-200',
+      '中瀬': 'bg-lime-50 text-lime-700 border-lime-200',
+      '草留': 'bg-amber-50 text-amber-800 border-amber-200',
+      '山本': 'bg-violet-50 text-violet-700 border-violet-200',
+      '尾﨑': 'bg-blue-50 text-blue-800 border-blue-200',
+      '若林': 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      '池田': 'bg-rose-50 text-rose-800 border-rose-200',
+      '清水': 'bg-cyan-50 text-cyan-800 border-cyan-200',
+      '内村': 'bg-indigo-50 text-indigo-800 border-indigo-200'
+    };
+
+    // 初期データ生成
+    function createInitialShifts() {
+      const shifts = {};
+      Object.keys(MONTHS).forEach(mKey => {
+        shifts[mKey] = {};
+        const dCount = MONTHS[mKey].days;
+        Object.keys(AREAS).forEach(aKey => {
+          shifts[mKey][aKey] = {};
+          for (let d = 1; d <= dCount; d++) {
+            shifts[mKey][aKey][d] = ['', '', ''];
+          }
+        });
+      });
+
+      // === 2026年9月 ===
+      const sepNishi = shifts['2026-09'].nishi;
+      sepNishi[1]=['大塚','大塚','大塚']; sepNishi[2]=['佐川','大塚','大塚']; sepNishi[3]=['大塚','大塚','糸原']; sepNishi[4]=['大塚','大塚','大塚']; sepNishi[5]=['佐川','佐川','佐川'];
+      sepNishi[6]=['佐川','佐川','佐川']; sepNishi[7]=['佐川','糸原','大塚']; sepNishi[8]=['糸原','大塚','糸原']; sepNishi[9]=['佐川','糸原','大塚']; sepNishi[10]=['佐川','糸原','大塚'];
+      sepNishi[11]=['大塚','大塚','大塚']; sepNishi[12]=['佐川','佐川','佐川']; sepNishi[13]=['佐川','佐川','佐川']; sepNishi[14]=['佐川','大塚','大塚']; sepNishi[15]=['大塚','大塚','糸原'];
+      sepNishi[16]=['佐川','糸原','糸原']; sepNishi[17]=['佐川','大塚','糸原']; sepNishi[18]=['大塚','大塚','大塚']; sepNishi[19]=['佐川','大塚','大塚']; sepNishi[20]=['大塚','大塚','大塚'];
+      sepNishi[21]=['佐川','糸原','糸原']; sepNishi[22]=['佐川','大塚','大塚']; sepNishi[23]=['佐川','糸原','大塚']; sepNishi[24]=['大塚','大塚','大塚']; sepNishi[25]=['糸原','大塚','糸原/大塚'];
+      sepNishi[26]=['佐川','佐川','佐川']; sepNishi[27]=['佐川','糸原','糸原']; sepNishi[28]=['大塚','大塚','糸原']; sepNishi[29]=['佐川','糸原','糸原']; sepNishi[30]=['佐川','大塚','大塚'];
+
+      const sepHigashi = shifts['2026-09'].higashi;
+      sepHigashi[1]=['大塚','大塚','糸原']; sepHigashi[2]=['大塚','糸原','糸原']; sepHigashi[3]=['糸原','糸原','三笘']; sepHigashi[4]=['渋谷','糸原','糸原']; sepHigashi[5]=['佐川','佐川','佐川'];
+      sepHigashi[6]=['松野','佐川','佐川']; sepHigashi[7]=['佐川','糸原','大塚']; sepHigashi[8]=['渋谷','大塚','糸原']; sepHigashi[9]=['佐川','糸原','大塚']; sepHigashi[10]=['大塚','大塚','三笘'];
+      sepHigashi[11]=['渋谷','松野','松野']; sepHigashi[12]=['大塚','佐川','佐川']; sepHigashi[13]=['大塚','佐川','佐川']; sepHigashi[14]=['佐川','大塚','大塚']; sepHigashi[15]=['渋谷','糸原','糸原'];
+      sepHigashi[16]=['秋山(美)','松野','三笘']; sepHigashi[17]=['大塚','糸原','糸原']; sepHigashi[18]=['大塚','大塚','大塚']; sepHigashi[19]=['大塚','大塚','松野']; sepHigashi[20]=['松野','松野','松野'];
+      sepHigashi[21]=['秋山(恵)','秋山(恵)','糸原']; sepHigashi[22]=['佐川','糸原','糸原']; sepHigashi[23]=['大塚','大塚','大塚']; sepHigashi[24]=['糸原','糸原','糸原']; sepHigashi[25]=['糸原','糸原','糸原'];
+      sepHigashi[26]=['佐川','佐川','佐川']; sepHigashi[27]=['佐川','糸原','糸原']; sepHigashi[28]=['糸原','糸原','糸原']; sepHigashi[29]=['大塚','大塚','松野']; sepHigashi[30]=['佐川','大塚','大塚'];
+
+      const sepMinami = shifts['2026-09'].minami;
+      sepMinami[1]=['秋山(美)','秋山(美)','大塚']; sepMinami[2]=['水上','大塚','大塚']; sepMinami[3]=['水上','水上','糸原']; sepMinami[4]=['水上','大塚','大塚']; sepMinami[5]=['秋山(美)','糸原','大塚'];
+      sepMinami[6]=['佐川','糸原','糸原']; sepMinami[7]=['松井','松井','松井']; sepMinami[8]=['水上','秋山(美)','秋山(美)']; sepMinami[9]=['松井','松井','松井']; sepMinami[10]=['水上','水上','大塚'];
+      sepMinami[11]=['水上','大塚','大塚']; sepMinami[12]=['佐川','糸原','糸原']; sepMinami[13]=['佐川','大塚','糸原']; sepMinami[14]=['秋山(美)','秋山(美)','糸原']; sepMinami[15]=['水上','水上','大塚'];
+      sepMinami[16]=['水上','糸原','糸原']; sepMinami[17]=['水上','水上','大塚']; sepMinami[18]=['秋山(恵)','秋山(恵)','秋山(恵)']; sepMinami[19]=['佐川','大塚','大塚']; sepMinami[20]=['大塚','大塚','大塚'];
+      sepMinami[21]=['佐川','糸原','秋山(恵)']; sepMinami[22]=['秋山(恵)','大塚','大塚']; sepMinami[23]=['佐川','糸原','糸原']; sepMinami[24]=['水上','水上','大塚']; sepMinami[25]=['秋山(美)','大塚','大塚'];
+      sepMinami[26]=['糸原','糸原','糸原']; sepMinami[27]=['大塚','大塚','大塚']; sepMinami[28]=['水上','大塚','大塚']; sepMinami[29]=['水上','糸原','糸原']; sepMinami[30]=['秋山(美)','秋山(美)','糸原'];
+
+      const sepMifune = shifts['2026-09'].mifune;
+      sepMifune[1]=['秋山(美)','秋山(美)','大塚']; sepMifune[2]=['佐川','大塚','大塚']; sepMifune[3]=['大塚','大塚','糸原']; sepMifune[4]=['大塚','大塚','大塚']; sepMifune[5]=['秋山(美)','糸原','大塚'];
+      sepMifune[6]=['佐川','糸原','糸原']; sepMifune[7]=['松井','松井','松井']; sepMifune[8]=['糸原','秋山(美)','秋山(美)']; sepMifune[9]=['松井','松井','松井']; sepMifune[10]=['佐川','糸原','大塚'];
+      sepMifune[11]=['大塚','大塚','大塚']; sepMifune[12]=['佐川','糸原','糸原']; sepMifune[13]=['佐川','大塚','糸原']; sepMifune[14]=['秋山(美)','秋山(美)','糸原']; sepMifune[15]=['大塚','大塚','大塚'];
+      sepMifune[16]=['佐川','糸原','糸原']; sepMifune[17]=['佐川','大塚','大塚']; sepMifune[18]=['秋山(恵)','秋山(恵)','秋山(恵)']; sepMifune[19]=['佐川','大塚','大塚']; sepMifune[20]=['大塚','大塚','大塚'];
+      sepMifune[21]=['佐川','糸原','秋山(恵)']; sepMifune[22]=['秋山(恵)','大塚','大塚']; sepMifune[23]=['佐川','糸原','糸原']; sepMifune[24]=['大塚','大塚','大塚']; sepMifune[25]=['秋山(美)','大塚','大塚'];
+      sepMifune[26]=['糸原','糸原','糸原']; sepMifune[27]=['大塚','大塚','大塚']; sepMifune[28]=['大塚','大塚','大塚']; sepMifune[29]=['佐川','糸原','糸原']; sepMifune[30]=['秋山(美)','秋山(美)','糸原'];
+
+      const sepKikuyo = shifts['2026-09'].kikuyo;
+      sepKikuyo[1]=['渋谷','糸原','糸原']; sepKikuyo[2]=['大塚','糸原','糸原']; sepKikuyo[3]=['糸原','糸原','三笘']; sepKikuyo[4]=['渋谷','糸原','糸原']; sepKikuyo[5]=['大塚','大塚','松野'];
+      sepKikuyo[6]=['松野','松野','松野']; sepKikuyo[7]=['大塚','大塚','三笘']; sepKikuyo[8]=['渋谷','糸原','松野']; sepKikuyo[9]=['大塚','大塚','三笘']; sepKikuyo[10]=['大塚','大塚','三笘'];
+      sepKikuyo[11]=['渋谷','松野','松野']; sepKikuyo[12]=['大塚','大塚','松野']; sepKikuyo[13]=['大塚','糸原','松野']; sepKikuyo[14]=['大塚','糸原','三笘']; sepKikuyo[15]=['渋谷','糸原','松野'];
+      sepKikuyo[16]=['秋山(美)','松野','三笘']; sepKikuyo[17]=['大塚','糸原','三笘']; sepKikuyo[18]=['渋谷','松井','松井']; sepKikuyo[19]=['大塚','大塚','松野']; sepKikuyo[20]=['松野','松野','松野'];
+      sepKikuyo[21]=['秋山(恵)','秋山(恵)','松野']; sepKikuyo[22]=['大塚','糸原','糸原']; sepKikuyo[23]=['大塚','大塚','松野']; sepKikuyo[24]=['糸原','糸原','糸原']; sepKikuyo[25]=['渋谷','糸原','三笘'];
+      sepKikuyo[26]=['大塚','大塚','大塚']; sepKikuyo[27]=['松野','松野','松野']; sepKikuyo[28]=['糸原','糸原','三笘']; sepKikuyo[29]=['大塚','大塚','松野']; sepKikuyo[30]=['大塚','糸原','三笘'];
+
+      const sepMiyakonojo = shifts['2026-09'].miyakonojo;
+      sepMiyakonojo[1]=['下沖','塩見','中瀬']; sepMiyakonojo[2]=['山本','山本','中瀬']; sepMiyakonojo[3]=['草留','下沖','下沖']; sepMiyakonojo[4]=['下沖','塩見','下沖']; sepMiyakonojo[5]=['下沖','下沖','下沖'];
+      sepMiyakonojo[6]=['下沖','塩見','塩見']; sepMiyakonojo[7]=['下沖','下沖','下沖']; sepMiyakonojo[8]=['下沖','下沖','中瀬']; sepMiyakonojo[9]=['草留','塩見','中瀬']; sepMiyakonojo[10]=['草留','塩見','中瀬'];
+      sepMiyakonojo[11]=['下沖','塩見','下沖']; sepMiyakonojo[12]=['下沖','塩見','下沖']; sepMiyakonojo[13]=['下沖','塩見','塩見']; sepMiyakonojo[14]=['下沖','塩見','下沖']; sepMiyakonojo[15]=['下沖','下沖','下沖'];
+      sepMiyakonojo[16]=['下沖','塩見','中瀬']; sepMiyakonojo[17]=['草留','塩見','中瀬']; sepMiyakonojo[18]=['塩見','下沖','下沖']; sepMiyakonojo[19]=['下沖','下沖','下沖']; sepMiyakonojo[20]=['下沖','塩見','下沖'];
+      sepMiyakonojo[21]=['下沖','塩見','下沖']; sepMiyakonojo[22]=['下沖','下沖','下沖']; sepMiyakonojo[23]=['下沖','下沖','下沖']; sepMiyakonojo[24]=['草留','塩見','中瀬']; sepMiyakonojo[25]=['下沖','塩見','下沖'];
+      sepMiyakonojo[26]=['下沖','下沖','下沖']; sepMiyakonojo[27]=['下沖','塩見','下沖']; sepMiyakonojo[28]=['下沖','塩見','下沖']; sepMiyakonojo[29]=['草留','塩見','中瀬']; sepMiyakonojo[30]=['草留','塩見','中瀬'];
+
+      const sepKagoshima = shifts['2026-09'].kagoshima;
+      sepKagoshima[1]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[2]=['若林','若林','若林']; sepKagoshima[3]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[4]=['若林','若林','若林']; sepKagoshima[5]=['尾﨑','尾﨑','尾﨑'];
+      sepKagoshima[6]=['池田','池田','池田']; sepKagoshima[7]=['若林','若林','若林']; sepKagoshima[8]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[9]=['若林','若林','若林']; sepKagoshima[10]=['尾﨑','尾﨑','尾﨑'];
+      sepKagoshima[11]=['若林','若林','若林']; sepKagoshima[12]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[13]=['池田','池田','池田']; sepKagoshima[14]=['若林','若林','若林']; sepKagoshima[15]=['尾﨑','尾﨑','尾﨑'];
+      sepKagoshima[16]=['若林','若林','若林']; sepKagoshima[17]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[18]=['若林','若林','若林']; sepKagoshima[19]=['若林','若林','尾﨑']; sepKagoshima[20]=['尾﨑','池田','池田'];
+      sepKagoshima[21]=['池田','池田','池田']; sepKagoshima[22]=['若林','若林','尾﨑']; sepKagoshima[23]=['池田','池田','池田']; sepKagoshima[24]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[25]=['若林','若林','若林'];
+      sepKagoshima[26]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[27]=['池田','池田','池田']; sepKagoshima[28]=['若林','若林','若林']; sepKagoshima[29]=['尾﨑','尾﨑','尾﨑']; sepKagoshima[30]=['若林','若林','若林'];
+
+      // === 2026年10月 ===
+      const octNishi = shifts['2026-10'].nishi;
+      octNishi[1]=['佐川','佐川','大塚']; octNishi[2]=['糸原','秋山(恵)','糸原']; octNishi[3]=['佐川','佐川','佐川']; octNishi[4]=['佐川','糸原','糸原']; octNishi[5]=['佐川','糸原','糸原'];
+      octNishi[6]=['大塚','大塚','大塚']; octNishi[7]=['佐川','糸原','大塚']; octNishi[8]=['佐川','大塚','大塚']; octNishi[9]=['大塚','秋山(美)','大塚']; octNishi[10]=['佐川','大塚','大塚'];
+      octNishi[11]=['佐川','佐川','佐川']; octNishi[12]=['佐川','糸原','糸原']; octNishi[13]=['大塚','大塚','大塚']; octNishi[14]=['大塚','大塚','大塚']; octNishi[15]=['佐川','大塚','糸原'];
+      octNishi[16]=['佐川','糸原','大塚']; octNishi[17]=['佐川','大塚','大塚']; octNishi[18]=['佐川','大塚','大塚']; octNishi[19]=['大塚','糸原','大塚']; octNishi[20]=['佐川','大塚','糸原'];
+      octNishi[21]=['佐川','糸原','糸原']; octNishi[22]=['糸原','糸原','糸原']; octNishi[23]=['大塚','大塚','大塚']; octNishi[24]=['佐川','佐川','佐川']; octNishi[25]=['佐川','佐川','佐川'];
+      octNishi[26]=['佐川','大塚','大塚']; octNishi[27]=['糸原','糸原','糸原']; octNishi[28]=['大塚','大塚','大塚']; octNishi[29]=['佐川/大塚','秋山(美)','大塚']; octNishi[30]=['糸原','大塚','大塚']; octNishi[31]=['大塚','大塚','佐川'];
+
+      const octHigashi = shifts['2026-10'].higashi;
+      octHigashi[1]=['大塚','大塚','三笘']; octHigashi[2]=['渋谷','糸原','糸原']; octHigashi[3]=['佐川','佐川','佐川']; octHigashi[4]=['大塚','大塚','松野']; octHigashi[5]=['佐川','糸原','糸原'];
+      octHigashi[6]=['渋谷','糸原','三笘']; octHigashi[7]=['大塚','大塚','大塚']; octHigashi[8]=['佐川','大塚','大塚']; octHigashi[9]=['大塚','大塚','松野']; octHigashi[10]=['佐川','糸原','糸原'];
+      octHigashi[11]=['大塚','佐川','佐川']; octHigashi[12]=['佐川','大塚','大塚']; octHigashi[13]=['渋谷','松井','三笘']; octHigashi[14]=['大塚','糸原','大塚']; octHigashi[15]=['大塚','糸原','糸原'];
+      octHigashi[16]=['渋谷','大塚','大塚']; octHigashi[17]=['佐川','大塚','松野']; octHigashi[18]=['佐川','糸原','糸原']; octHigashi[19]=['大塚','大塚','大塚']; octHigashi[20]=['佐川','糸原','糸原'];
+      octHigashi[21]=['佐川','糸原','糸原']; octHigashi[22]=['松野','松野','糸原']; octHigashi[23]=['大塚','大塚','松野']; octHigashi[24]=['大塚','佐川','佐川']; octHigashi[25]=['佐川','佐川','大塚'];
+      octHigashi[26]=['佐川','松井','三笘']; octHigashi[27]=['糸原','糸原','糸原']; octHigashi[28]=['大塚','大塚','大塚']; octHigashi[29]=['佐川/大塚','大塚','大塚']; octHigashi[30]=['渋谷','糸原','糸原']; octHigashi[31]=['大塚','大塚','佐川'];
+
+      const octMinami = shifts['2026-10'].minami;
+      octMinami[1]=['水上','水上','大塚']; octMinami[2]=['水上','秋山(恵)','秋山(恵)']; octMinami[3]=['秋山(恵)','秋山(恵)','秋山(恵)']; octMinami[4]=['佐川','糸原','糸原']; octMinami[5]=['大塚','大塚','大塚'];
+      octMinami[6]=['水上','水上','大塚']; octMinami[7]=['水上','糸原','糸原']; octMinami[8]=['秋山(恵)','秋山(恵)','秋山(恵)']; octMinami[9]=['秋山(美)','秋山(美)','大塚']; octMinami[10]=['大塚','大塚','大塚'];
+      octMinami[11]=['佐川','大塚','糸原']; octMinami[12]=['秋山(美)','糸原','糸原']; octMinami[13]=['水上','水上','大塚']; octMinami[14]=['秋山(恵)','秋山(恵)','秋山(恵)']; octMinami[15]=['水上','水上','大塚'];
+      octMinami[16]=['水上','糸原','糸原']; octMinami[17]=['秋山(美)','大塚','大塚']; octMinami[18]=['大塚','大塚','大塚']; octMinami[19]=['水上','水上','糸原']; octMinami[20]=['大塚','大塚','大塚'];
+      octMinami[21]=['大塚','大塚','大塚']; octMinami[22]=['水上','水上','秋山(美)']; octMinami[23]=['水上','大塚','大塚']; octMinami[24]=['佐川','秋山(恵)','秋山(恵)']; octMinami[25]=['秋山(美)','秋山(美)','佐川'];
+      octMinami[26]=['大塚','大塚','大塚']; octMinami[27]=['秋山(恵)','秋山(恵)','秋山(恵)']; octMinami[28]=['糸原','糸原','糸原']; octMinami[29]=['秋山(美)','秋山(美)','秋山(美)']; octMinami[30]=['水上','大塚','大塚']; octMinami[31]=['秋山(恵)','秋山(恵)','秋山(恵)'];
+
+      const octMifune = shifts['2026-10'].mifune;
+      octMifune[1]=['佐川','佐川','大塚']; octMifune[2]=['糸原','秋山(恵)','秋山(恵)']; octMifune[3]=['秋山(恵)','秋山(恵)','秋山(恵)']; octMifune[4]=['佐川','糸原','糸原']; octMifune[5]=['大塚','大塚','大塚'];
+      octMifune[6]=['大塚','大塚','大塚']; octMifune[7]=['佐川','糸原','糸原']; octMifune[8]=['秋山(恵)','秋山(恵)','秋山(恵)']; octMifune[9]=['秋山(美)','秋山(美)','大塚']; octMifune[10]=['大塚','大塚','大塚'];
+      octMifune[11]=['佐川','大塚','糸原']; octMifune[12]=['秋山(美)','糸原','糸原']; octMifune[13]=['大塚','大塚','大塚']; octMifune[14]=['秋山(恵)','秋山(恵)','秋山(恵)']; octMifune[15]=['佐川','大塚','大塚'];
+      octMifune[16]=['佐川','糸原','糸原']; octMifune[17]=['秋山(美)','大塚','大塚']; octMifune[18]=['大塚','大塚','大塚']; octMifune[19]=['大塚','糸原','糸原']; octMifune[20]=['大塚','大塚','大塚'];
+      octMifune[21]=['大塚','大塚','大塚']; octMifune[22]=['糸原','糸原','秋山(美)']; octMifune[23]=['清水','清水','大塚']; octMifune[24]=['佐川','秋山(恵)','秋山(恵)']; octMifune[25]=['秋山(美)','秋山(美)','佐川'];
+      octMifune[26]=['大塚','大塚','大塚']; octMifune[27]=['秋山(恵)','秋山(恵)','秋山(恵)']; octMifune[28]=['糸原','糸原','糸原']; octMifune[29]=['秋山(美)','秋山(美)','秋山(美)']; octMifune[30]=['糸原','大塚','大塚']; octMifune[31]=['秋山(恵)','秋山(恵)','秋山(恵)'];
+
+      const octKikuyo = shifts['2026-10'].kikuyo;
+      octKikuyo[1]=['大塚','大塚','三笘']; octKikuyo[2]=['渋谷','糸原','松野']; octKikuyo[3]=['三笘','糸原','糸原']; octKikuyo[4]=['大塚','大塚','松野']; octKikuyo[5]=['松井','松井','三笘'];
+      octKikuyo[6]=['渋谷','糸原','三笘']; octKikuyo[7]=['大塚','大塚','松野']; octKikuyo[8]=['大塚','松野','松野']; octKikuyo[9]=['渋谷','大塚','松野']; octKikuyo[10]=['松野','糸原','糸原'];
+      octKikuyo[11]=['大塚','糸原','大塚']; octKikuyo[12]=['大塚','大塚','大塚']; octKikuyo[13]=['渋谷','松井','三笘']; octKikuyo[14]=['糸原','糸原','糸原']; octKikuyo[15]=['大塚','糸原','三笘'];
+      octKikuyo[16]=['渋谷','大塚','松野']; octKikuyo[17]=['大塚','大塚','松野']; octKikuyo[18]=['糸原','糸原','糸原']; octKikuyo[19]=['大塚','大塚','三笘']; octKikuyo[20]=['渋谷','糸原','松野'];
+      octKikuyo[21]=['渋谷','松野','三笘']; octKikuyo[22]=['松野','松野','三笘']; octKikuyo[23]=['大塚','大塚','松野']; octKikuyo[24]=['大塚','大塚','大塚']; octKikuyo[25]=['大塚','大塚','大塚'];
+      octKikuyo[26]=['松井','松井','三笘']; octKikuyo[27]=['渋谷','大塚','大塚']; octKikuyo[28]=['松井','松井','三笘']; octKikuyo[29]=['大塚','大塚','三笘']; octKikuyo[30]=['渋谷','糸原','糸原']; octKikuyo[31]=['松野','糸原','糸原'];
+
+      const octMiyakonojo = shifts['2026-10'].miyakonojo;
+      octMiyakonojo[1]=['草留','塩見','塩見']; octMiyakonojo[2]=['草留','塩見','塩見']; octMiyakonojo[3]=['下沖','下沖','下沖']; octMiyakonojo[4]=['中瀬','塩見','塩見']; octMiyakonojo[5]=['下沖','塩見','下沖'];
+      octMiyakonojo[6]=['下沖','下沖','中瀬']; octMiyakonojo[7]=['下沖','下沖','中瀬']; octMiyakonojo[8]=['草留','塩見','中瀬']; octMiyakonojo[9]=['下沖','下沖','下沖']; octMiyakonojo[10]=['下沖','下沖','下沖'];
+      octMiyakonojo[11]=['内村','塩見','塩見']; octMiyakonojo[12]=['塩見','下沖','下沖']; octMiyakonojo[13]=['下沖','下沖','下沖']; octMiyakonojo[14]=['下沖','草留','中瀬']; octMiyakonojo[15]=['草留','塩見','中瀬'];
+      octMiyakonojo[16]=['下沖','塩見','下沖']; octMiyakonojo[17]=['下沖','下沖','下沖']; octMiyakonojo[18]=['内村','塩見','塩見']; octMiyakonojo[19]=['下沖','塩見','下沖']; octMiyakonojo[20]=['草留','塩見','中瀬'];
+      octMiyakonojo[21]=['塩見','内村','中瀬']; octMiyakonojo[22]=['草留','塩見','中瀬']; octMiyakonojo[23]=['下沖','塩見','下沖']; octMiyakonojo[24]=['下沖','下沖','下沖']; octMiyakonojo[25]=['下沖','塩見','塩見'];
+      octMiyakonojo[26]=['草留','塩見','塩見']; octMiyakonojo[27]=['塩見','内村','中瀬']; octMiyakonojo[28]=['下沖','下沖','中瀬']; octMiyakonojo[29]=['下沖','塩見','下沖']; octMiyakonojo[30]=['下沖','塩見','下沖']; octMiyakonojo[31]=['下沖','下沖','下沖'];
+
+      const octKagoshima = shifts['2026-10'].kagoshima;
+      octKagoshima[1]=['尾﨑','尾﨑','尾﨑']; octKagoshima[2]=['尾﨑','尾﨑','尾﨑']; octKagoshima[3]=['若林','若林','若林']; octKagoshima[4]=['尾﨑','池田','池田']; octKagoshima[5]=['若林','若林','若林'];
+      octKagoshima[6]=['尾﨑','尾﨑','尾﨑']; octKagoshima[7]=['若林','若林','若林']; octKagoshima[8]=['尾﨑','尾﨑','尾﨑']; octKagoshima[9]=['尾﨑','尾﨑','尾﨑']; octKagoshima[10]=['若林','若林','若林'];
+      octKagoshima[11]=['池田','池田','池田']; octKagoshima[12]=['若林','池田','池田']; octKagoshima[13]=['尾﨑','尾﨑','尾﨑']; octKagoshima[14]=['若林','若林','若林']; octKagoshima[15]=['尾﨑','尾﨑','尾﨑'];
+      octKagoshima[16]=['尾﨑','尾﨑','尾﨑']; octKagoshima[17]=['若林','若林','若林']; octKagoshima[18]=['池田','池田','池田']; octKagoshima[19]=['若林','若林','若林']; octKagoshima[20]=['尾﨑','尾﨑','尾﨑'];
+      octKagoshima[21]=['若林','若林','若林']; octKagoshima[22]=['尾﨑','尾﨑','尾﨑']; octKagoshima[23]=['尾﨑','尾﨑','尾﨑']; octKagoshima[24]=['若林','若林','若林']; octKagoshima[25]=['尾﨑','尾﨑','尾﨑'];
+      octKagoshima[26]=['若林','若林','若林']; octKagoshima[27]=['尾﨑','尾﨑','尾﨑']; octKagoshima[28]=['若林','若林','若林']; octKagoshima[29]=['尾﨑','尾﨑','尾﨑']; octKagoshima[30]=['尾﨑','尾﨑','尾﨑']; octKagoshima[31]=['若林','若林','若林'];
+
+      // === 2026年11月 ===
+      const novNishi = shifts['2026-11'].nishi;
+      novNishi[1]=['大塚','佐川','佐川']; novNishi[2]=['佐川','大塚','大塚']; novNishi[3]=['佐川','秋山(恵)','秋山(恵)']; novNishi[4]=['大塚','大塚','大塚']; novNishi[5]=['佐川','糸原','糸原'];
+      novNishi[6]=['大塚','大塚','大塚']; novNishi[7]=['佐川','佐川','佐川']; novNishi[8]=['佐川','佐川','佐川']; novNishi[9]=['佐川','大塚','大塚']; novNishi[10]=['大塚','大塚','糸原'];
+      novNishi[11]=['佐川','大塚','大塚']; novNishi[12]=['佐川','秋山(恵)','糸原']; novNishi[13]=['大塚','秋山(美)','大塚']; novNishi[14]=['佐川','糸原','佐川']; novNishi[15]=['大塚','大塚','大塚'];
+      novNishi[16]=['佐川','糸原','糸原']; novNishi[17]=['大塚','大塚','大塚']; novNishi[18]=['佐川','糸原','糸原']; novNishi[19]=['佐川','大塚','糸原']; novNishi[20]=['大塚','大塚','大塚'];
+      novNishi[21]=['佐川','佐川','佐川']; novNishi[22]=['佐川','佐川','佐川']; novNishi[23]=['大塚','大塚','大塚']; novNishi[24]=['糸原','糸原','糸原']; novNishi[25]=['佐川','大塚','糸原'];
+      novNishi[26]=['佐川','糸原','大塚']; novNishi[27]=['大塚','大塚','大塚']; novNishi[28]=['佐川','山本','佐川']; novNishi[29]=['佐川','佐川','糸原']; novNishi[30]=['糸原','糸原','糸原'];
+
+      const novHigashi = shifts['2026-11'].higashi;
+      novHigashi[1]=['松野','佐川','佐川']; novHigashi[2]=['大塚','糸原','大塚']; novHigashi[3]=['佐川','大塚','大塚']; novHigashi[4]=['渋谷','松野','三笘']; novHigashi[5]=['佐川','糸原','大塚'];
+      novHigashi[6]=['渋谷','糸原','大塚']; novHigashi[7]=['大塚','佐川','佐川']; novHigashi[8]=['佐川','佐川','佐川']; novHigashi[9]=['大塚','糸原','大塚']; novHigashi[10]=['渋谷','糸原','糸原'];
+      novHigashi[11]=['佐川','松井','三笘']; novHigashi[12]=['佐川','糸原','糸原']; novHigashi[13]=['大塚','大塚','松野']; novHigashi[14]=['大塚','大塚','佐川']; novHigashi[15]=['糸原','糸原','糸原'];
+      novHigashi[16]=['佐川','糸原','糸原']; novHigashi[17]=['大塚','糸原','大塚']; novHigashi[18]=['佐川','糸原','糸原']; novHigashi[19]=['佐川','糸原','糸原']; novHigashi[20]=['大塚','大塚','大塚'];
+      novHigashi[21]=['佐川','佐川','松野']; novHigashi[22]=['大塚','佐川','佐川']; novHigashi[23]=['大塚','大塚','松野']; novHigashi[24]=['糸原','糸原','糸原']; novHigashi[25]=['佐川','糸原','糸原'];
+      novHigashi[26]=['大塚','大塚','三笘']; novHigashi[27]=['大塚','山本','山本']; novHigashi[28]=['大塚','大塚','大塚']; novHigashi[29]=['大塚','佐川','大塚']; novHigashi[30]=['糸原','糸原','糸原'];
+
+      const novMinami = shifts['2026-11'].minami;
+      novMinami[1]=['大塚','大塚','大塚']; novMinami[2]=['水上','大塚','糸原']; novMinami[3]=['秋山(恵)','秋山(恵)','秋山(恵)']; novMinami[4]=['水上','大塚','大塚']; novMinami[5]=['秋山(美)','秋山(美)','糸原'];
+      novMinami[6]=['水上','大塚','秋山(美)']; novMinami[7]=['佐川','糸原','糸原']; novMinami[8]=['秋山(恵)','秋山(恵)','秋山(恵)']; novMinami[9]=['水上','大塚','糸原']; novMinami[10]=['水上','水上','大塚'];
+      novMinami[11]=['大塚','大塚','大塚']; novMinami[12]=['秋山(恵)','秋山(恵)','秋山(恵)']; novMinami[13]=['秋山(美)','秋山(美)','大塚']; novMinami[14]=['佐川','糸原','糸原']; novMinami[15]=['大塚','大塚','大塚'];
+      novMinami[16]=['秋山(恵)','秋山(恵)','秋山(恵)']; novMinami[17]=['秋山(美)','水上','糸原']; novMinami[18]=['大塚','大塚','大塚']; novMinami[19]=['大塚','大塚','大塚']; novMinami[20]=['秋山(美)','秋山(美)','糸原'];
+      novMinami[21]=['大塚','大塚','佐川']; novMinami[22]=['佐川','糸原','糸原']; novMinami[23]=['秋山(美)','秋山(美)','大塚']; novMinami[24]=['秋山(恵)','秋山(恵)','秋山(恵)']; novMinami[25]=['大塚','大塚','大塚'];
+      novMinami[26]=['水上','水上','大塚']; novMinami[27]=['秋山(恵)','大塚','大塚']; novMinami[28]=['佐川','山本','佐川']; novMinami[29]=['佐川','糸原','糸原']; novMinami[30]=['大塚','大塚','大塚'];
+
+      const novMifune = shifts['2026-11'].mifune;
+      novMifune[1]=['大塚','大塚','大塚']; novMifune[2]=['佐川','大塚','糸原']; novMifune[3]=['秋山(恵)','秋山(恵)','秋山(恵)']; novMifune[4]=['大塚','大塚','大塚']; novMifune[5]=['秋山(美)','秋山(美)','糸原'];
+      novMifune[6]=['大塚','大塚','秋山(美)']; novMifune[7]=['佐川','糸原','糸原']; novMifune[8]=['秋山(恵)','秋山(恵)','秋山(恵)']; novMifune[9]=['佐川','大塚','糸原']; novMifune[10]=['大塚','大塚','大塚'];
+      novMifune[11]=['大塚','大塚','大塚']; novMifune[12]=['秋山(恵)','秋山(恵)','秋山(恵)']; novMifune[13]=['秋山(美)','秋山(美)','大塚']; novMifune[14]=['佐川','糸原','糸原']; novMifune[15]=['大塚','大塚','大塚'];
+      novMifune[16]=['秋山(恵)','秋山(恵)','秋山(恵)']; novMifune[17]=['秋山(美)','大塚','糸原']; novMifune[18]=['大塚','大塚','大塚']; novMifune[19]=['大塚','大塚','大塚']; novMifune[20]=['秋山(美)','秋山(美)','糸原'];
+      novMifune[21]=['大塚','大塚','佐川']; novMifune[22]=['佐川','糸原','糸原']; novMifune[23]=['秋山(美)','秋山(美)','大塚']; novMifune[24]=['秋山(恵)','秋山(恵)','秋山(恵)']; novMifune[25]=['大塚','大塚','大塚'];
+      novMifune[26]=['佐川','糸原','大塚']; novMifune[27]=['秋山(恵)','大塚','大塚']; novMifune[28]=['佐川','山本','佐川']; novMifune[29]=['佐川','糸原','糸原']; novMifune[30]=['大塚','大塚','大塚'];
+
+      const novKikuyo = shifts['2026-11'].kikuyo;
+      novKikuyo[1]=['松野','松野','松野']; novKikuyo[2]=['大塚','糸原','三笘']; novKikuyo[3]=['大塚','大塚','大塚']; novKikuyo[4]=['渋谷','松野','三笘']; novKikuyo[5]=['大塚','大塚','大塚'];
+      novKikuyo[6]=['渋谷','糸原','糸原']; novKikuyo[7]=['大塚','大塚','大塚']; novKikuyo[8]=['糸原','糸原','糸原']; novKikuyo[9]=['大塚','糸原','三笘']; novKikuyo[10]=['渋谷','糸原','松野'];
+      novKikuyo[11]=['松井','松井','三笘']; novKikuyo[12]=['糸原','糸原','三笘']; novKikuyo[13]=['渋谷','大塚','松野']; novKikuyo[14]=['大塚','大塚','大塚']; novKikuyo[15]=['糸原','糸原','糸原'];
+      novKikuyo[16]=['大塚','大塚','三笘']; novKikuyo[17]=['渋谷','糸原','松野']; novKikuyo[18]=['松井','松井','三笘']; novKikuyo[19]=['糸原','糸原','三笘']; novKikuyo[20]=['渋谷','糸原','松野'];
+      novKikuyo[21]=['大塚','大塚','松野']; novKikuyo[22]=['大塚','大塚','大塚']; novKikuyo[23]=['松野','松野','松野']; novKikuyo[24]=['渋谷','大塚','大塚']; novKikuyo[25]=['糸原','糸原','三笘'];
+      novKikuyo[26]=['大塚','大塚','三笘']; novKikuyo[27]=['渋谷','山本','山本']; novKikuyo[28]=['大塚','大塚','大塚']; novKikuyo[29]=['大塚','大塚','大塚']; novKikuyo[30]=['松井','松井','松井'];
+
+      const novMiyakonojo = shifts['2026-11'].miyakonojo;
+      novMiyakonojo[1]=['下沖','下沖','下沖']; novMiyakonojo[2]=['塩見','下沖','下沖']; novMiyakonojo[3]=['下沖','塩見','下沖']; novMiyakonojo[4]=['下沖','下沖','中瀬']; novMiyakonojo[5]=['草留','塩見','中瀬'];
+      novMiyakonojo[6]=['下沖','塩見','下沖']; novMiyakonojo[7]=['下沖','下沖','下沖']; novMiyakonojo[8]=['下沖','塩見','塩見']; novMiyakonojo[9]=['下沖','塩見','下沖']; novMiyakonojo[10]=['草留','塩見','中瀬'];
+      novMiyakonojo[11]=['下沖','下沖','中瀬']; novMiyakonojo[12]=['下沖','塩見','中瀬']; novMiyakonojo[13]=['下沖','下沖','下沖']; novMiyakonojo[14]=['下沖','下沖','下沖']; novMiyakonojo[15]=['下沖','塩見','塩見'];
+      novMiyakonojo[16]=['下沖','下沖','下沖']; novMiyakonojo[17]=['草留','塩見','中瀬']; novMiyakonojo[18]=['下沖','下沖','中瀬']; novMiyakonojo[19]=['草留','塩見','中瀬']; novMiyakonojo[20]=['下沖','塩見','下沖'];
+      novMiyakonojo[21]=['下沖','下沖','下沖']; novMiyakonojo[22]=['下沖','塩見','塩見']; novMiyakonojo[23]=['下沖','塩見','下沖']; novMiyakonojo[24]=['下沖','塩見','下沖']; novMiyakonojo[25]=['下沖','下沖','中瀬'];
+      novMiyakonojo[26]=['草留','塩見','中瀬']; novMiyakonojo[27]=['草留','塩見','下沖']; novMiyakonojo[28]=['下沖','下沖','下沖']; novMiyakonojo[29]=['下沖','塩見','下沖']; novMiyakonojo[30]=['下沖','下沖','下沖'];
+
+      const novKagoshima = shifts['2026-11'].kagoshima;
+      novKagoshima[1]=['尾﨑','尾﨑','尾﨑']; novKagoshima[2]=['若林','若林','若林']; novKagoshima[3]=['尾﨑','尾﨑','尾﨑']; novKagoshima[4]=['若林','若林','若林']; novKagoshima[5]=['尾﨑','尾﨑','尾﨑'];
+      novKagoshima[6]=['尾﨑','尾﨑','若林']; novKagoshima[7]=['若林','若林','若林']; novKagoshima[8]=['池田','池田','池田']; novKagoshima[9]=['若林','若林','若林']; novKagoshima[10]=['尾﨑','尾﨑','尾﨑'];
+      novKagoshima[11]=['若林','若林','若林']; novKagoshima[12]=['尾﨑','尾﨑','尾﨑']; novKagoshima[13]=['尾﨑','尾﨑','尾﨑']; novKagoshima[14]=['若林','若林','若林']; novKagoshima[15]=['尾﨑','尾﨑','尾﨑'];
+      novKagoshima[16]=['若林','若林','若林']; novKagoshima[17]=['尾﨑','尾﨑','尾﨑']; novKagoshima[18]=['若林','若林','若林']; novKagoshima[19]=['尾﨑','尾﨑','尾﨑']; novKagoshima[20]=['尾﨑','尾﨑','尾﨑'];
+      novKagoshima[21]=['若林','若林','若林']; novKagoshima[22]=['尾﨑','尾﨑','尾﨑']; novKagoshima[23]=['若林','若林','若林']; novKagoshima[24]=['尾﨑','尾﨑','尾﨑']; novKagoshima[25]=['若林','若林','若林'];
+      novKagoshima[26]=['尾﨑','尾﨑','尾﨑']; novKagoshima[27]=['尾﨑','尾﨑','尾﨑']; novKagoshima[28]=['若林','若林','若林']; novKagoshima[29]=['池田','池田','池田']; novKagoshima[30]=['若林','若林','若林'];
+
+      // === 2026年12月 ===
+      const decNishi = shifts['2026-12'].nishi;
+      decNishi[1]=['大塚','大塚','大塚']; decNishi[2]=['佐川','糸原','糸原']; decNishi[3]=['大塚','糸原','大塚']; decNishi[4]=['大塚','大塚','糸原']; decNishi[5]=['佐川','糸原','糸原'];
+      decNishi[6]=['大塚','大塚','大塚']; decNishi[7]=['大塚','糸原','大塚']; decNishi[8]=['大塚','大塚','大塚']; decNishi[9]=['大塚','大塚','大塚']; decNishi[10]=['秋山(恵)','糸原','糸原'];
+      decNishi[11]=['秋山(美)','秋山(美)','糸原']; decNishi[12]=['大塚','大塚','大塚']; decNishi[13]=['大塚','大塚','大塚']; decNishi[14]=['大塚','糸原','糸原']; decNishi[15]=['大塚','大塚','大塚'];
+      decNishi[16]=['佐川','糸原','大塚']; decNishi[17]=['佐川','大塚','大塚']; decNishi[18]=['大塚','秋山(恵)','秋山(恵)']; decNishi[19]=['佐川','佐川','佐川']; decNishi[20]=['佐川','大塚','佐川'];
+      decNishi[21]=['佐川','糸原','大塚']; decNishi[22]=['糸原','糸原','糸原']; decNishi[23]=['佐川','大塚','大塚']; decNishi[24]=['大塚','大塚','大塚']; decNishi[25]=['大塚','大塚','大塚'];
+      decNishi[26]=['佐川','糸原','佐川']; decNishi[27]=['佐川','大塚','大塚']; decNishi[28]=['大塚','大塚','大塚']; decNishi[29]=['糸原','大塚','糸原']; decNishi[30]=['大塚','大塚','糸原']; decNishi[31]=['大塚','大塚','大塚'];
+
+      const decHigashi = shifts['2026-12'].higashi;
+      decHigashi[1]=['渋谷','糸原','大塚']; decHigashi[2]=['佐川','糸原','糸原']; decHigashi[3]=['糸原','松野','大塚']; decHigashi[4]=['渋谷','糸原','糸原']; decHigashi[5]=['大塚','大塚','大塚'];
+      decHigashi[6]=['糸原','糸原','糸原']; decHigashi[7]=['大塚','大塚','大塚']; decHigashi[8]=['渋谷','糸原','大塚']; decHigashi[9]=['大塚','松井','三笘']; decHigashi[10]=['大塚','糸原','糸原'];
+      decHigashi[11]=['渋谷','糸原','松野']; decHigashi[12]=['松野','松野','松野']; decHigashi[13]=['大塚','大塚','松野']; decHigashi[14]=['大塚','糸原','糸原']; decHigashi[15]=['渋谷','糸原','糸原'];
+      decHigashi[16]=['大塚','大塚','大塚']; decHigashi[17]=['大塚','糸原','大塚']; decHigashi[18]=['大塚','大塚','大塚']; decHigashi[19]=['佐川','佐川','佐川']; decHigashi[20]=['大塚','大塚','大塚'];
+      decHigashi[21]=['大塚','大塚','大塚']; decHigashi[22]=['糸原','糸原','糸原']; decHigashi[23]=['大塚','大塚','大塚']; decHigashi[24]=['大塚','大塚','大塚']; decHigashi[25]=['渋谷','糸原','松野'];
+      decHigashi[26]=['大塚','大塚','佐川']; decHigashi[27]=['佐川','松野','大塚']; decHigashi[28]=['松井','松井','松井']; decHigashi[29]=['渋谷','糸原','糸原']; decHigashi[30]=['糸原','糸原','糸原']; decHigashi[31]=['大塚','糸原','松野'];
+
+      const decMinami = shifts['2026-12'].minami;
+      decMinami[1]=['大塚','水上','糸原']; decMinami[2]=['秋山(恵)','秋山(恵)','秋山(恵)']; decMinami[3]=['水上','水上','糸原']; decMinami[4]=['水上','大塚','大塚']; decMinami[5]=['佐川','糸原','糸原'];
+      decMinami[6]=['大塚','大塚','大塚']; decMinami[7]=['水上','糸原','秋山(美)']; decMinami[8]=['水上','水上','秋山(美)']; decMinami[9]=['大塚','大塚','大塚']; decMinami[10]=['秋山(恵)','秋山(恵)','秋山(恵)'];
+      decMinami[11]=['秋山(美)','秋山(美)','糸原']; decMinami[12]=['大塚','大塚','大塚']; decMinami[13]=['大塚','大塚','大塚']; decMinami[14]=['秋山(恵)','秋山(恵)','秋山(恵)']; decMinami[15]=['水上','水上','大塚'];
+      decMinami[16]=['水上','糸原','糸原']; decMinami[17]=['水上','水上','糸原']; decMinami[18]=['秋山(恵)','秋山(恵)','秋山(恵)']; decMinami[19]=['秋山(美)','秋山(美)','大塚']; decMinami[20]=['佐川','大塚','佐川'];
+      decMinami[21]=['水上','糸原','糸原']; decMinami[22]=['秋山(恵)','秋山(恵)','秋山(恵)']; decMinami[23]=['水上','水上','秋山(美)']; decMinami[24]=['糸原','糸原','糸原']; decMinami[25]=['大塚','大塚','大塚'];
+      decMinami[26]=['佐川','糸原','糸原']; decMinami[27]=['糸原','大塚','糸原']; decMinami[28]=['水上','大塚','大塚']; decMinami[29]=['水上','大塚','秋山(美)']; decMinami[30]=['水上','大塚','大塚']; decMinami[31]=['秋山(恵)','大塚','大塚'];
+
+      const decMifune = shifts['2026-12'].mifune;
+      decMifune[1]=['大塚','大塚','糸原']; decMifune[2]=['秋山(恵)','秋山(恵)','秋山(恵)']; decMifune[3]=['大塚','糸原','糸原']; decMifune[4]=['大塚','大塚','大塚']; decMifune[5]=['佐川','糸原','糸原'];
+      decMifune[6]=['大塚','大塚','大塚']; decMifune[7]=['清水','糸原','秋山(美)']; decMifune[8]=['大塚','大塚','秋山(美)']; decMifune[9]=['大塚','大塚','大塚']; decMifune[10]=['秋山(恵)','秋山(恵)','秋山(恵)'];
+      decMifune[11]=['秋山(美)','秋山(美)','糸原']; decMifune[12]=['大塚','大塚','大塚']; decMifune[13]=['大塚','大塚','大塚']; decMifune[14]=['秋山(恵)','秋山(恵)','秋山(恵)']; decMifune[15]=['大塚','大塚','大塚'];
+      decMifune[16]=['佐川','糸原','糸原']; decMifune[17]=['佐川','大塚','糸原']; decMifune[18]=['秋山(恵)','秋山(恵)','秋山(恵)']; decMifune[19]=['秋山(美)','秋山(美)','大塚']; decMifune[20]=['佐川','大塚','佐川'];
+      decMifune[21]=['佐川','糸原','糸原']; decMifune[22]=['秋山(恵)','秋山(恵)','秋山(恵)']; decMifune[23]=['佐川','大塚','秋山(美)']; decMifune[24]=['糸原','糸原','糸原']; decMifune[25]=['大塚','大塚','大塚'];
+      decMifune[26]=['佐川','糸原','糸原']; decMifune[27]=['糸原','大塚','糸原']; decMifune[28]=['大塚','大塚','大塚']; decMifune[29]=['糸原','大塚','秋山(美)']; decMifune[30]=['大塚','大塚','大塚']; decMifune[31]=['秋山(恵)','大塚','大塚'];
+
+      const decKikuyo = shifts['2026-12'].kikuyo;
+      decKikuyo[1]=['渋谷','糸原','松野']; decKikuyo[2]=['松井','松井','三笘']; decKikuyo[3]=['糸原','松野','三笘']; decKikuyo[4]=['渋谷','糸原','松野']; decKikuyo[5]=['大塚','大塚','大塚'];
+      decKikuyo[6]=['糸原','糸原','糸原']; decKikuyo[7]=['大塚','大塚','三笘']; decKikuyo[8]=['渋谷','糸原','糸原']; decKikuyo[9]=['松井','松井','三笘']; decKikuyo[10]=['大塚','大塚','三笘'];
+      decKikuyo[11]=['渋谷','糸原','松野']; decKikuyo[12]=['松野','松野','松野']; decKikuyo[13]=['大塚','大塚','松野']; decKikuyo[14]=['松井','松井','三笘']; decKikuyo[15]=['渋谷','糸原','糸原'];
+      decKikuyo[16]=['大塚','大塚','三笘']; decKikuyo[17]=['大塚','糸原','三笘']; decKikuyo[18]=['渋谷','大塚','大塚']; decKikuyo[19]=['大塚','大塚','松野']; decKikuyo[20]=['大塚','大塚','大塚'];
+      decKikuyo[21]=['大塚','大塚','三笘']; decKikuyo[22]=['渋谷','大塚','大塚']; decKikuyo[23]=['大塚','大塚','三笘']; decKikuyo[24]=['松井','松井','松井']; decKikuyo[25]=['渋谷','糸原','松野'];
+      decKikuyo[26]=['大塚','大塚','大塚']; decKikuyo[27]=['松野','松野','松野']; decKikuyo[28]=['松井','松井','松井']; decKikuyo[29]=['渋谷','糸原','松野']; decKikuyo[30]=['糸原','糸原','松野']; decKikuyo[31]=['糸原','糸原','松野'];
+
+      const decMiyakonojo = shifts['2026-12'].miyakonojo;
+      decMiyakonojo[1]=['下沖','塩見','中瀬']; decMiyakonojo[2]=['草留','塩見','中瀬']; decMiyakonojo[3]=['草留','塩見','塩見']; decMiyakonojo[4]=['草留','塩見','塩見']; decMiyakonojo[5]=['下沖','下沖','下沖'];
+      decMiyakonojo[6]=['塩見','下沖','下沖']; decMiyakonojo[7]=['下沖','下沖','中瀬']; decMiyakonojo[8]=['下沖','塩見','下沖']; decMiyakonojo[9]=['下沖','下沖','下沖']; decMiyakonojo[10]=['下沖','下沖','下沖'];
+      decMiyakonojo[11]=['草留','塩見','塩見']; decMiyakonojo[12]=['下沖','塩見','下沖']; decMiyakonojo[13]=['下沖','塩見','下沖']; decMiyakonojo[14]=['下沖','塩見','中瀬']; decMiyakonojo[15]=['下沖','塩見','中瀬'];
+      decMiyakonojo[16]=['下沖','下沖','中瀬']; decMiyakonojo[17]=['下沖','塩見','中瀬']; decMiyakonojo[18]=['草留','下沖','下沖']; decMiyakonojo[19]=['下沖','下沖','下沖']; decMiyakonojo[20]=['下沖','塩見','下沖'];
+      decMiyakonojo[21]=['下沖','塩見','塩見']; decMiyakonojo[22]=['塩見','塩見','中瀬']; decMiyakonojo[23]=['下沖','下沖','中瀬']; decMiyakonojo[24]=['下沖','下沖','中瀬']; decMiyakonojo[25]=['下沖','下沖','下沖'];
+      decMiyakonojo[26]=['下沖','下沖','下沖']; decMiyakonojo[27]=['下沖','下沖','下沖']; decMiyakonojo[28]=['下沖','下沖','中瀬']; decMiyakonojo[29]=['下沖','下沖','下沖']; decMiyakonojo[30]=['下沖','下沖','下沖']; decMiyakonojo[31]=['中瀬','中瀬','中瀬'];
+
+      const decKagoshima = shifts['2026-12'].kagoshima;
+      decKagoshima[1]=['尾﨑','尾﨑','尾﨑']; decKagoshima[2]=['若林','若林','若林']; decKagoshima[3]=['尾﨑','尾﨑','尾﨑']; decKagoshima[4]=['尾﨑','尾﨑','尾﨑']; decKagoshima[5]=['若林','若林','若林'];
+      decKagoshima[6]=['尾﨑','池田','池田']; decKagoshima[7]=['若林','若林','若林']; decKagoshima[8]=['尾﨑','尾﨑','尾﨑']; decKagoshima[9]=['若林','若林','若林']; decKagoshima[10]=['尾﨑','尾﨑','尾﨑'];
+      decKagoshima[11]=['尾﨑','尾﨑','尾﨑']; decKagoshima[12]=['若林','若林','若林']; decKagoshima[13]=['池田','池田','池田']; decKagoshima[14]=['若林','若林','若林']; decKagoshima[15]=['尾﨑','尾﨑','尾﨑'];
+      decKagoshima[16]=['若林','若林','若林']; decKagoshima[17]=['尾﨑','尾﨑','尾﨑']; decKagoshima[18]=['尾﨑','尾﨑','尾﨑']; decKagoshima[19]=['若林','若林','若林']; decKagoshima[20]=['池田','池田','池田'];
+      decKagoshima[21]=['若林','若林','若林']; decKagoshima[22]=['尾﨑','尾﨑','尾﨑']; decKagoshima[23]=['若林','若林','若林']; decKagoshima[24]=['尾﨑','尾﨑','尾﨑']; decKagoshima[25]=['尾﨑','尾﨑','尾﨑'];
+      decKagoshima[26]=['若林','若林','若林']; decKagoshima[27]=['池田','池田','池田']; decKagoshima[28]=['若林','若林','若林']; decKagoshima[29]=['尾﨑','尾﨑','尾﨑']; decKagoshima[30]=['池田','若林','若林']; decKagoshima[31]=['尾﨑','尾﨑','尾﨑'];
+
+      return shifts;
+    }
+
+    // 状態管理
+    let shiftData = loadData();
+    const monthSelect = document.getElementById('monthSelect');
+    const areaSelect = document.getElementById('areaSelect');
+
+    // shiftDataに保存済みの追加月をMONTHSおよびプルダウンに復元
+    function syncMonthsFromData() {
+      Object.keys(shiftData).forEach(mKey => {
+        if (!MONTHS[mKey]) {
+          const [y, m] = mKey.split('-').map(Number);
+          if (y && m) {
+            const days = new Date(y, m, 0).getDate();
+            MONTHS[mKey] = { year: y, month: m, days, holidays: [] };
+          }
+        }
+      });
+      const currentVal = monthSelect.value;
+      const sortedKeys = Object.keys(MONTHS).sort();
+      monthSelect.innerHTML = '';
+      sortedKeys.forEach(mKey => {
+        const info = MONTHS[mKey];
+        const opt = document.createElement('option');
+        opt.value = mKey;
+        opt.textContent = `${info.year}年${info.month}月`;
+        monthSelect.appendChild(opt);
+      });
+      if (sortedKeys.includes(currentVal)) {
+        monthSelect.value = currentVal;
+      } else if (sortedKeys.includes('2026-12')) {
+        monthSelect.value = '2026-12';
+      } else if (sortedKeys.length > 0) {
+        monthSelect.value = sortedKeys[sortedKeys.length - 1];
+      }
+    }
+
+    // 翌月シフト作成処理
+    function createNextMonth() {
+      const sortedKeys = Object.keys(MONTHS).sort();
+      const latestKey = sortedKeys[sortedKeys.length - 1];
+      const latest = MONTHS[latestKey];
+      let nextYear = latest.year;
+      let nextMonth = latest.month + 1;
+      if (nextMonth > 12) {
+        nextMonth = 1;
+        nextYear++;
+      }
+      const nextKey = `${nextYear}-${String(nextMonth).padStart(2, '0')}`;
+      const nextDays = new Date(nextYear, nextMonth, 0).getDate();
+
+      if (!MONTHS[nextKey]) {
+        MONTHS[nextKey] = { year: nextYear, month: nextMonth, days: nextDays, holidays: [] };
+      }
+      if (!shiftData[nextKey]) {
+        shiftData[nextKey] = {};
+        Object.keys(AREAS).forEach(aKey => {
+          shiftData[nextKey][aKey] = {};
+          for (let d = 1; d <= nextDays; d++) {
+            shiftData[nextKey][aKey][d] = ['', '', ''];
+          }
+        });
+      }
+
+      saveData();
+      syncMonthsFromData();
+      monthSelect.value = nextKey;
+      render();
+      renderPersonalTab();
+      renderPayslipTab();
+      renderInvoiceTab();
+      showToast(`${nextYear}年${nextMonth}月のシフト表を作成しました`);
+    }
+
+    syncMonthsFromData();
+
+    function loadData() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {
+        console.error('Failed to load from localStorage:', e);
+      }
+      return createInitialShifts();
+    }
+
+    function createDefaultSettings() {
+      return {
+        billMorning: 1500,
+        billNoon: 1500,
+        billNight: 1800,
+        taxRate: 10,
+        companyName: '株式会社ドリームステージ',
+        invoiceNum: 'T9340001011292',
+        companyAddr: '〒891-0102\n鹿児島県鹿児島市星ヶ峯6丁目45番2号\nTEL＆FAX：099-264-4354',
+        bankInfo: '鹿児島銀行　谷山支店（普）1103504\nカ）ドリームステージ',
+        clientName: '(有)インターメディエイト',
+        dueDate: '2026/10/10',
+        invoiceNo: 'D01-0076',
+        gasUrl: '',
+        courseBills: {
+          nishiHigashi: 190000,
+          minamiMifune: 190000,
+          kikuyo: 210000,
+          kagoshima: 200000,
+          miyakonojo: 160000
+        },
+        areaRates: {
+          nishi:      { pay: 700,  bill: 95000 },
+          higashi:    { pay: 700,  bill: 95000 },
+          minami:     { pay: 800,  bill: 190000 },
+          mifune:     { pay: 800,  bill: 0 },
+          kikuyo:     { pay: 1600, bill: 210000 },
+          miyakonojo: { pay: 1000, bill: 160000 },
+          kagoshima:  { pay: 1000, bill: 200000 }
+        },
+        staffRates: {}
+      };
+    }
+
+    let appSettings = loadSettings();
+    function loadSettings() {
+      try {
+        const s = localStorage.getItem(SETTINGS_KEY);
+        if (s) {
+          const parsed = JSON.parse(s);
+          const def = createDefaultSettings();
+          return Object.assign(def, parsed, {
+            courseBills: Object.assign({}, def.courseBills, parsed.courseBills || {}),
+            areaRates: Object.assign({}, def.areaRates, parsed.areaRates || {})
+          });
+        }
+      } catch (e) {}
+      return createDefaultSettings();
+    }
+    function getAreaRate(aKey) {
+      if (!appSettings.areaRates) appSettings.areaRates = createDefaultSettings().areaRates;
+      if (!appSettings.areaRates[aKey]) {
+        appSettings.areaRates[aKey] = { pay: 1000, bill: 0 };
+      }
+      return appSettings.areaRates[aKey];
+    }
+    function saveSettings() {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
+      } catch (e) {}
+    }
+
+    function getStaffRate(name) {
+      if (!appSettings.staffRates[name]) {
+        appSettings.staffRates[name] = { morning: 1000, noon: 1000, night: 1200, transport: 0 };
+      }
+      return appSettings.staffRates[name];
+    }
+
+    // 全7エリアを横断した月間スタッフ一覧と集計
+    function getAllAreasMonthlyStats(mKey) {
+      const mInfo = MONTHS[mKey];
+      const staffMap = {};
+      const areaStats = {};
+
+      Object.keys(AREAS).forEach(aKey => {
+        areaStats[aKey] = { morning: 0, noon: 0, night: 0, total: 0 };
+        const aShifts = shiftData[mKey][aKey];
+        for (let d = 1; d <= mInfo.days; d++) {
+          const dayS = aShifts[d] || ['', '', ''];
+          for (let s = 0; s < 3; s++) {
+            const raw = (dayS[s] || '').trim();
+            if (!raw) continue;
+            if (s === 0) areaStats[aKey].morning++;
+            if (s === 1) areaStats[aKey].noon++;
+            if (s === 2) areaStats[aKey].night++;
+            areaStats[aKey].total++;
+
+            const parts = raw.split(/[\/／]/).map(p => p.trim()).filter(Boolean);
+            parts.forEach(p => {
+              if (!staffMap[p]) {
+                staffMap[p] = { morning: 0, noon: 0, night: 0, total: 0, byArea: {} };
+              }
+              if (s === 0) staffMap[p].morning++;
+              if (s === 1) staffMap[p].noon++;
+              if (s === 2) staffMap[p].night++;
+              staffMap[p].total++;
+              staffMap[p].byArea[aKey] = (staffMap[p].byArea[aKey] || 0) + 1;
+            });
+          }
+        }
+      });
+
+      return { staffMap, areaStats };
+    }
+
+    function getStaffBadgeClass(name) {
+      return STAFF_COLORS[name] || 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMsg');
+      if (!toast || !toastMsg) return;
+      toastMsg.textContent = msg;
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'pointer-events-none');
+      }, 2200);
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(shiftData));
+      } catch (e) {
+        console.error('Failed to save to localStorage:', e);
+      }
+    }
+
+    // 個人別シフト表のエリア配列をコース別（行ごと）にグループ化する関数
+    function groupAreasIntoCourses(areaKeys) {
+      if (!areaKeys || areaKeys.length === 0) return [];
+      const rem = [...areaKeys];
+      const courses = [];
+      const hasAll = (req) => req.every(k => rem.includes(k));
+      const takeAll = (req) => {
+        const picked = [];
+        req.forEach(k => {
+          const idx = rem.indexOf(k);
+          if (idx !== -1) {
+            picked.push(k);
+            rem.splice(idx, 1);
+          }
+        });
+        return picked;
+      };
+
+      // Excel元データに準拠した優先順位・並び順のコース定義
+      const rules = [
+        ['higashi', 'kikuyo'],         // 熊本市東区・熊本県菊陽（最優先）
+        ['nishi', 'minami', 'mifune'], // 熊本市西区・熊本市南区・熊本県御船
+        ['nishi', 'higashi'],          // 熊本市西区・熊本市東区
+        ['nishi', 'mifune'],           // 熊本市西区・熊本県御船
+        ['minami', 'mifune']           // 熊本市南区・熊本県御船
+      ];
+
+      rules.forEach(rule => {
+        while (hasAll(rule)) {
+          courses.push(takeAll(rule));
+        }
+      });
+
+      // 残りのエリア（単独または都城・鹿児島など）は1エリアずつ配置
+      while (rem.length > 0) {
+        courses.push([rem.shift()]);
+      }
+      return courses;
+    }
+
+    // タブ2: 個人別シフト表（1時間帯3分割グリッド・コース別上下表示）
+    function renderPersonalTab() {
+      const mKey = monthSelect.value;
+      const mInfo = MONTHS[mKey];
+      const { staffMap } = getAllAreasMonthlyStats(mKey);
+      const select = document.getElementById('personalStaffSelect');
+      if (!select) return;
+
+      const allNames = Object.keys(staffMap).sort();
+      const prevVal = select.value;
+      select.innerHTML = '';
+      allNames.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        select.appendChild(opt);
+      });
+      if (allNames.includes(prevVal)) {
+        select.value = prevVal;
+      } else if (allNames.includes('大塚')) {
+        select.value = '大塚';
+      }
+
+      const targetName = select.value || '';
+      document.getElementById('personalTableTitle').textContent = `${mInfo.year}.${mInfo.month}月個人別シフト表`;
+      document.getElementById('personalStaffNameHeader').textContent = STAFF_FULL_NAMES[targetName] || targetName || '-';
+
+      const totalCount = (staffMap[targetName] && staffMap[targetName].total) || 0;
+      document.getElementById('personalSummaryBadge').textContent = `合計: ${totalCount}枠`;
+
+      const tbody = document.getElementById('personalShiftBody');
+      tbody.innerHTML = '';
+
+      for (let d = 1; d <= mInfo.days; d++) {
+        const dateObj = new Date(mInfo.year, mInfo.month - 1, d);
+        const dow = dateObj.getDay();
+        const dowText = WEEKDAYS[dow];
+        const isHoliday = mInfo.holidays.includes(d);
+        const isSunday = dow === 0 || isHoliday;
+        const dateTextColor = isSunday ? 'text-red-600' : 'text-slate-800';
+
+        // 朝(0: 11:00)・昼(1: 15:00)・夜(2: 19:00) それぞれに該当するエリアを収集
+        const slots = [[], [], []];
+        Object.keys(AREAS).forEach(aKey => {
+          const dayS = (shiftData[mKey][aKey] && shiftData[mKey][aKey][d]) || ['', '', ''];
+          for (let s = 0; s < 3; s++) {
+            const raw = (dayS[s] || '').trim();
+            if (!raw) continue;
+            // 半角「/」・全角「／」の両方で分割し、兼務表記は各人1コマとして表示・カウント
+            const parts = raw.split(/[\/／]/).map(p => p.trim()).filter(Boolean);
+            if (parts.includes(targetName)) {
+              slots[s].push(aKey);
+            }
+          }
+        });
+
+        // 各時間帯のエリアをコース別（行配列）にグループ化
+        const slotCourses = [
+          groupAreasIntoCourses(slots[0]),
+          groupAreasIntoCourses(slots[1]),
+          groupAreasIntoCourses(slots[2])
+        ];
+
+        // 最もコース数が多い時間帯に合わせて日ごとの行数を決定
+        const rowCount = Math.max(1, slotCourses[0].length, slotCourses[1].length, slotCourses[2].length);
+
+        for (let r = 0; r < rowCount; r++) {
+          const tr = document.createElement('tr');
+          tr.className = 'h-7';
+
+          // 1行目のみ「日」「曜日」を結合表示
+          if (r === 0) {
+            const tdDay = document.createElement('td');
+            tdDay.rowSpan = rowCount;
+            tdDay.className = `border border-slate-300 px-1.5 text-xs font-medium align-middle bg-white ${dateTextColor}`;
+            tdDay.textContent = d;
+            tr.appendChild(tdDay);
+
+            const tdDow = document.createElement('td');
+            tdDow.rowSpan = rowCount;
+            tdDow.className = `border border-slate-300 px-1.5 text-xs font-medium align-middle bg-white ${dateTextColor}`;
+            tdDow.textContent = dowText;
+            tr.appendChild(tdDow);
+          }
+
+          // 11:00 / 15:00 / 19:00 をそれぞれ3列（3分割）でコース別に描画
+          for (let s = 0; s < 3; s++) {
+            const courseAreas = slotCourses[s][r] || [];
+            for (let c = 0; c < 3; c++) {
+              const aKey = courseAreas[c];
+              const td = document.createElement('td');
+              const rightBorder = (c === 2 && s < 2) ? 'border-r-2 border-r-slate-400' : '';
+              if (aKey) {
+                const style = PERSONAL_AREA_STYLES[aKey] || 'bg-slate-100 text-slate-900';
+                td.className = `border border-slate-300 ${rightBorder} px-1 py-0.5 text-[11px] font-medium whitespace-nowrap ${style}`;
+                td.textContent = AREAS[aKey];
+              } else {
+                td.className = `border border-slate-300 ${rightBorder} px-1 py-0.5 bg-white`;
+                td.innerHTML = '&nbsp;';
+              }
+              tr.appendChild(td);
+            }
+          }
+
+          tbody.appendChild(tr);
+        }
+      }
+    }
+
+    // 描画メイン処理
+    function render() {
+      const mKey = monthSelect.value;
+      const aKey = areaSelect.value;
+      const mInfo = MONTHS[mKey];
+      const isAll = aKey === 'all';
+      const areaName = isAll ? '全7エリア（すべて）' : AREAS[aKey];
+      const areaShifts = isAll ? null : shiftData[mKey][aKey];
+
+      // タイトル更新
+      const tableTitleEl = document.getElementById('tableTitle');
+      if (tableTitleEl) tableTitleEl.textContent = `${mInfo.year}年${mInfo.month}月 ${areaName} シフト表`;
+      const statAreaEl = document.getElementById('statAreaName');
+      if (statAreaEl) statAreaEl.textContent = areaName;
+
+      const tbody = document.getElementById('shiftTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const staffStats = {};
+      let totalSlots = 0;
+
+      for (let d = 1; d <= mInfo.days; d++) {
+        const dateObj = new Date(mInfo.year, mInfo.month - 1, d);
+        const dow = dateObj.getDay();
+        const dowText = WEEKDAYS[dow];
+        const isHoliday = mInfo.holidays.includes(d);
+        const isSunday = dow === 0 || isHoliday;
+        const isSaturday = dow === 6 && !isHoliday;
+
+        const rowBg = isSunday ? 'bg-rose-50/40' : isSaturday ? 'bg-blue-50/30' : 'bg-white';
+        const dateTextColor = isSunday ? 'text-rose-600 font-bold' : isSaturday ? 'text-blue-600 font-bold' : 'text-slate-700 font-medium';
+
+        const tr = document.createElement('tr');
+        tr.className = `${rowBg} hover:bg-slate-50 transition-colors`;
+
+        // 日
+        const tdDay = document.createElement('td');
+        tdDay.className = `py-2 px-3 border-r border-slate-200 table-sticky-col ${rowBg} ${dateTextColor}`;
+        tdDay.textContent = d;
+        tr.appendChild(tdDay);
+
+        // 曜日
+        const tdDow = document.createElement('td');
+        tdDow.className = `py-2 px-3 border-r border-slate-200 ${dateTextColor}`;
+        tdDow.textContent = dowText;
+        tr.appendChild(tdDow);
+
+        if (isAll) {
+          // すべてのエリアをまとめて表示
+          for (let s = 0; s < 3; s++) {
+            const td = document.createElement('td');
+            td.className = `p-1.5 align-top text-left ${s < 2 ? 'border-r border-slate-200' : ''}`;
+            const list = [];
+            Object.keys(AREAS).forEach(k => {
+              const nm = ((shiftData[mKey][k][d] || [])[s] || '').trim();
+              if (!nm) return;
+              list.push(`<div class="text-[11px] leading-snug mb-0.5 whitespace-nowrap"><span class="text-slate-400 mr-1">${AREAS[k]}:</span><span class="font-medium px-1.5 py-0.5 rounded border ${getStaffBadgeClass(nm.split(/[\/／]/)[0].trim())}">${nm}</span></div>`);
+              nm.split(/[\/／]/).map(p => p.trim()).filter(Boolean).forEach(p => {
+                staffStats[p] = (staffStats[p] || 0) + 1;
+                totalSlots++;
+              });
+            });
+            td.innerHTML = list.join('');
+            tr.appendChild(td);
+          }
+        } else {
+          // 朝・昼・夜（個別エリア編集可能）
+          const dayShifts = areaShifts[d] || ['', '', ''];
+          for (let s = 0; s < 3; s++) {
+            const name = (dayShifts[s] || '').trim();
+            const td = document.createElement('td');
+            td.className = `p-1.5 ${s < 2 ? 'border-r border-slate-200' : ''}`;
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = name;
+            input.className = `w-full text-center text-xs sm:text-sm font-medium rounded-lg border px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-400 transition ${name ? getStaffBadgeClass(name.split(/[\/／]/)[0].trim()) : 'bg-transparent border-transparent hover:border-slate-300'}`;
+            input.addEventListener('change', (e) => {
+              const val = e.target.value.trim();
+              if (!shiftData[mKey][aKey][d]) shiftData[mKey][aKey][d] = ['', '', ''];
+              shiftData[mKey][aKey][d][s] = val;
+              saveData();
+              render();
+              renderPersonalTab();
+              renderPayslipTab();
+              renderInvoiceTab();
+              showToast('シフトを更新しました');
+            });
+            td.appendChild(input);
+            tr.appendChild(td);
+
+            if (name) {
+              const parts = name.split(/[\/／]/).map(p => p.trim()).filter(Boolean);
+              parts.forEach(p => {
+                staffStats[p] = (staffStats[p] || 0) + 1;
+                totalSlots++;
+              });
+            }
+          }
+        }
+
+        tbody.appendChild(tr);
+      }
+
+      const statStaffEl = document.getElementById('statStaffCount');
+      if (statStaffEl) statStaffEl.textContent = `${Object.keys(staffStats).length}名`;
+      const statTotalEl = document.getElementById('statTotalSlots');
+      if (statTotalEl) statTotalEl.textContent = `${totalSlots}枠`;
+      const statDaysEl = document.getElementById('statDaysCount');
+      if (statDaysEl) statDaysEl.textContent = `${mInfo.days}日`;
+    }
+
+    const DEFAULT_INVOICE_DETAILS = [
+      { pref: '熊本', course: '熊本市西区・東区', unit: 1, amount: 190000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '熊本', course: '熊本市南区', unit: 1, amount: 190000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '熊本', course: '菊陽', unit: 1, amount: 210000, stores: 3, inputAmt: 12000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '鹿児島', course: '鹿児島', unit: 1, amount: 200000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '宮崎', course: '都城', unit: 1, amount: 160000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '大分', course: '大分南', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '大分', course: '大分東', unit: 1, amount: 0, stores: 3, inputAmt: 12000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '福岡', course: '小倉', unit: 1, amount: 0, stores: 3, inputAmt: 12000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '広島', course: '広島西区', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '岡山', course: '津山', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '岡山', course: '岡山中区・北区', unit: 1, amount: 0, stores: 4, inputAmt: 16000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '愛知', course: '津島・中川区', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '埼玉', course: '久喜', unit: 1, amount: 0, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 }
+    ];
+
+    function renderInvoiceTab() {
+      const container = document.getElementById('invoiceContainer');
+      if (!container) return;
+      const mKey = monthSelect.value;
+      const mInfo = MONTHS[mKey];
+
+      // 請求書明細の集計（請求コース設定の金額を反映）
+      const cb = appSettings.courseBills || createDefaultSettings().courseBills;
+      const details = DEFAULT_INVOICE_DETAILS.map(r => {
+        if (r.course === '熊本市西区・東区') return Object.assign({}, r, { amount: Number(cb.nishiHigashi) || 0 });
+        if (r.course === '熊本市南区')       return Object.assign({}, r, { amount: Number(cb.minamiMifune) || 0 });
+        if (r.course === '菊陽')             return Object.assign({}, r, { amount: Number(cb.kikuyo) || 0 });
+        if (r.course === '鹿児島')           return Object.assign({}, r, { amount: Number(cb.kagoshima) || 0 });
+        if (r.course === '都城')             return Object.assign({}, r, { amount: Number(cb.miyakonojo) || 0 });
+        return r;
+      });
+      let sumUnit = 0, sumSurvey = 0, sumStores = 0, sumInput = 0;
+      let sumExtra = 0, sumBuild = 0, sumHotel = 0, sumTrans = 0, sumMisc = 0;
+      details.forEach(r => {
+        sumUnit += r.unit || 0;
+        sumSurvey += r.amount || 0;
+        sumStores += r.stores || 0;
+        sumInput += r.inputAmt || 0;
+        sumExtra += r.extra || 0;
+        sumBuild += r.build || 0;
+        sumHotel += r.hotel || 0;
+        sumTrans += r.trans || 0;
+        sumMisc += r.misc || 0;
+      });
+      const subtotal = sumSurvey + sumInput + sumExtra + sumBuild + sumHotel + sumTrans + sumMisc;
+      const taxRate = Number(appSettings.taxRate) || 10;
+      const taxAmt = Math.floor(subtotal * (taxRate / 100));
+      const totalAmt = subtotal + taxAmt;
+
+      // 請求日（対象月の月末日）
+      const issueDate = `${mInfo.year}/${mInfo.month}/${mInfo.days}`;
+      const invNo = appSettings.invoiceNo || 'D01-0076';
+
+      // 1ページ目（請求書）の明細行（14行）
+      let invRowsHtml = '';
+      for (let i = 0; i < 14; i++) {
+        if (i === 0) {
+          invRowsHtml += `
+            <tr class="h-7">
+              <td class="border border-slate-400 px-2 text-left text-xs">統計調査費用</td>
+              <td class="border border-slate-400 px-2 text-right text-xs">${sumUnit}</td>
+              <td class="border border-slate-400 px-2 text-center text-xs">式</td>
+              <td class="border border-slate-400 px-2 text-right text-xs"></td>
+              <td class="border border-slate-400 px-2 text-right text-xs">${taxRate}%</td>
+              <td class="border border-slate-400 px-2 text-right text-xs">${sumSurvey.toLocaleString('ja-JP')}</td>
+            </tr>`;
+        } else if (i === 1) {
+          invRowsHtml += `
+            <tr class="h-7">
+              <td class="border border-slate-400 px-2 text-left text-xs">入力費用</td>
+              <td class="border border-slate-400 px-2 text-right text-xs">${sumStores}</td>
+              <td class="border border-slate-400 px-2 text-center text-xs">式</td>
+              <td class="border border-slate-400 px-2 text-right text-xs"></td>
+              <td class="border border-slate-400 px-2 text-right text-xs">${taxRate}%</td>
+              <td class="border border-slate-400 px-2 text-right text-xs">${sumInput.toLocaleString('ja-JP')}</td>
+            </tr>`;
+        } else {
+          invRowsHtml += `
+            <tr class="h-7">
+              <td class="border border-slate-400 px-2 text-xs">&nbsp;</td>
+              <td class="border border-slate-400 px-2 text-xs">&nbsp;</td>
+              <td class="border border-slate-400 px-2 text-center text-xs">式</td>
+              <td class="border border-slate-400 px-2 text-xs">&nbsp;</td>
+              <td class="border border-slate-400 px-2 text-xs">&nbsp;</td>
+              <td class="border border-slate-400 px-2 text-xs">&nbsp;</td>
+            </tr>`;
+        }
+      }
+
+      // 2ページ目（請求書明細）の行（全13コース＋空行で合計22行）
+      let detailRowsHtml = '';
+      for (let i = 0; i < 22; i++) {
+        const r = details[i];
+        if (r) {
+          const rowTotal = (r.amount || 0) + (r.inputAmt || 0) + (r.extra || 0) + (r.build || 0) + (r.hotel || 0) + (r.trans || 0) + (r.misc || 0);
+          detailRowsHtml += `
+            <tr class="h-6 text-[11px]">
+              <td class="border border-slate-400 text-center">1</td>
+              <td class="border border-slate-400 text-center">${mInfo.days}</td>
+              <td class="border border-slate-400 px-2 text-left">${r.pref}</td>
+              <td class="border border-slate-400 px-2 text-left">${r.course}</td>
+              <td class="border border-slate-400 text-center">${r.unit || ''}</td>
+              <td class="border border-slate-400 px-1.5 text-right">${r.amount ? r.amount.toLocaleString('ja-JP') : ''}</td>
+              <td class="border border-slate-400 px-1.5 text-center">${r.stores || ''}</td>
+              <td class="border border-slate-400 px-1.5 text-right">${r.inputAmt ? r.inputAmt.toLocaleString('ja-JP') : ''}</td>
+              <td class="border border-slate-400 px-1.5 text-right">${r.extra ? r.extra.toLocaleString('ja-JP') : ''}</td>
+              <td class="border border-slate-400 px-1.5 text-right">${r.build ? r.build.toLocaleString('ja-JP') : ''}</td>
+              <td class="border border-slate-400 px-1.5 text-right">${r.hotel ? r.hotel.toLocaleString('ja-JP') : ''}</td>
+              <td class="border border-slate-400 px-1.5 text-right">${r.trans ? r.trans.toLocaleString('ja-JP') : ''}</td>
+              <td class="border border-slate-400 px-1.5 text-right">${r.misc ? r.misc.toLocaleString('ja-JP') : ''}</td>
+              <td class="border border-slate-400 px-1.5 text-right">${rowTotal.toLocaleString('ja-JP')}</td>
+              <td class="border border-slate-400 px-1.5"></td>
+            </tr>`;
+        } else {
+          detailRowsHtml += `
+            <tr class="h-6 text-[11px]">
+              <td class="border border-slate-400">&nbsp;</td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400"></td>
+              <td class="border border-slate-400 px-1.5 text-right">0</td>
+              <td class="border border-slate-400"></td>
+            </tr>`;
+        }
+      }
+
+      container.innerHTML = `
+        <!-- 1ページ目：請求書 -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 sm:p-10 text-slate-900">
+          <h2 class="text-center text-2xl sm:text-3xl font-bold tracking-[0.5em] mb-6">請求書</h2>
+
+          <div class="flex flex-wrap justify-between items-start gap-4 mb-5">
+            <div class="text-base sm:text-lg font-bold border-b border-slate-400 pb-1 min-w-[260px]">
+              ${appSettings.clientName}　<span class="font-normal ml-3">御中</span>
+            </div>
+            <div class="text-xs sm:text-sm text-right space-y-1">
+              <p>No. ${invNo}</p>
+              <p>請求日　${issueDate}</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-5 text-xs sm:text-sm">
+            <div>
+              <p class="mb-2">下記のとおり、御請求申し上げます。</p>
+              <table class="w-full border-collapse mb-3">
+                <tr>
+                  <th class="bg-[#0066b3] text-white font-medium py-1.5 px-3 w-24 text-center border border-[#0066b3]">件名</th>
+                  <td class="border-b border-slate-300 px-3 py-1.5">${mInfo.year}年${mInfo.month}月分メディアシステム統計調査</td>
+                </tr>
+                <tr>
+                  <th class="bg-[#0066b3] text-white font-medium py-1.5 px-3 text-center border border-[#0066b3]">支払期限</th>
+                  <td class="border-b border-slate-300 px-3 py-1.5">${appSettings.dueDate}</td>
+                </tr>
+                <tr>
+                  <th class="bg-[#0066b3] text-white font-medium py-1.5 px-3 text-center border border-[#0066b3] align-top">振込先</th>
+                  <td class="px-3 py-1.5 whitespace-pre-line leading-relaxed">${appSettings.bankInfo}</td>
+                </tr>
+              </table>
+
+              <div class="flex items-stretch border border-slate-500 max-w-sm">
+                <div class="bg-[#0066b3] text-white font-bold px-6 py-2 flex items-center justify-center text-sm">合計</div>
+                <div class="flex-1 text-right px-4 py-2 text-lg sm:text-xl font-bold flex items-center justify-end">
+                  ${totalAmt.toLocaleString('ja-JP')} 円（税込）
+                </div>
+              </div>
+            </div>
+
+            <div class="sm:pl-10 space-y-1 text-xs sm:text-sm">
+              <p class="font-bold text-base">${appSettings.companyName}</p>
+              <p class="whitespace-pre-line leading-relaxed">${appSettings.companyAddr}</p>
+              <p class="pt-3">担当：山本</p>
+              <p>登録番号：${appSettings.invoiceNum}</p>
+            </div>
+          </div>
+
+          <table class="w-full border-collapse border border-slate-400 mb-3">
+            <thead>
+              <tr class="bg-[#0066b3] text-white text-xs">
+                <th class="border border-[#0066b3] py-1.5 px-2 text-left">摘要</th>
+                <th class="border border-[#0066b3] py-1.5 px-2 w-16 text-right">数量</th>
+                <th class="border border-[#0066b3] py-1.5 px-2 w-12 text-center">単位</th>
+                <th class="border border-[#0066b3] py-1.5 px-2 w-24 text-right">単価</th>
+                <th class="border border-[#0066b3] py-1.5 px-2 w-16 text-right">税率</th>
+                <th class="border border-[#0066b3] py-1.5 px-2 w-28 text-right">金額</th>
+              </tr>
+            </thead>
+            <tbody>${invRowsHtml}</tbody>
+          </table>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start mb-4">
+            <div class="text-[11px]">
+              <p class="mb-1 text-slate-600">※は軽減税率対象</p>
+              <table class="w-full max-w-[280px] border-collapse text-right">
+                <tr class="border-b border-slate-300 text-slate-700">
+                  <th class="py-1 text-left font-medium">税率別内訳</th>
+                  <th class="py-1 font-medium">税抜金額</th>
+                  <th class="py-1 font-medium">消費税額</th>
+                </tr>
+                <tr><td class="py-0.5 text-left">${taxRate}%対象</td><td>${subtotal.toLocaleString('ja-JP')}</td><td>${taxAmt.toLocaleString('ja-JP')}</td></tr>
+                <tr><td class="py-0.5 text-left">軽減8%対象</td><td>0</td><td>0</td></tr>
+                <tr><td class="py-0.5 text-left">0%対象</td><td>0</td><td>0</td></tr>
+              </table>
+            </div>
+            <div class="flex justify-end">
+              <table class="w-56 border-collapse border border-slate-400 text-xs sm:text-sm">
+                <tr>
+                  <th class="bg-[#0066b3] text-white py-1.5 px-3 font-medium border border-[#0066b3] w-24">小計</th>
+                  <td class="border border-slate-400 px-3 py-1.5 text-right">${subtotal.toLocaleString('ja-JP')}</td>
+                </tr>
+                <tr>
+                  <th class="bg-[#0066b3] text-white py-1.5 px-3 font-medium border border-[#0066b3]">消費税</th>
+                  <td class="border border-slate-400 px-3 py-1.5 text-right">${taxAmt.toLocaleString('ja-JP')}</td>
+                </tr>
+                <tr>
+                  <th class="bg-[#0066b3] text-white py-1.5 px-3 font-bold border border-[#0066b3]">合計</th>
+                  <td class="border border-slate-400 px-3 py-1.5 text-right font-bold">${totalAmt.toLocaleString('ja-JP')}</td>
+                </tr>
+              </table>
+            </div>
+          </div>
+
+          <div class="border border-slate-400">
+            <div class="bg-[#0066b3] text-white text-xs text-center py-1 font-medium">備考</div>
+            <div class="h-12 p-2 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- 2ページ目：請求書明細 -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 overflow-x-auto text-slate-900">
+          <h3 class="text-sm font-bold text-slate-700 mb-3">${mInfo.year}年${mInfo.month}月分 請求書明細</h3>
+          <table class="w-full min-w-[820px] border-collapse border border-slate-500 text-[11px]">
+            <thead class="bg-slate-50 text-center">
+              <tr>
+                <th rowspan="2" class="border border-slate-400 w-8 py-1">開始</th>
+                <th rowspan="2" class="border border-slate-400 w-8 py-1">終了</th>
+                <th rowspan="2" class="border border-slate-400 w-16 py-1">県名</th>
+                <th rowspan="2" class="border border-slate-400 w-28 py-1">エリア名</th>
+                <th rowspan="2" class="border border-slate-400 w-10 py-1">単位</th>
+                <th rowspan="2" class="border border-slate-400 w-20 py-1">金額</th>
+                <th colspan="2" class="border border-slate-400 py-0.5">データ入力</th>
+                <th rowspan="2" class="border border-slate-400 w-16 py-1">追加巡回</th>
+                <th rowspan="2" class="border border-slate-400 w-16 py-1">構築費用</th>
+                <th rowspan="2" class="border border-slate-400 w-14 py-1">宿泊費</th>
+                <th rowspan="2" class="border border-slate-400 w-14 py-1">交通費</th>
+                <th rowspan="2" class="border border-slate-400 w-14 py-1">雑費</th>
+                <th rowspan="2" class="border border-slate-400 w-20 py-1">合計</th>
+                <th rowspan="2" class="border border-slate-400 w-20 py-1">備考</th>
+              </tr>
+              <tr>
+                <th class="border border-slate-400 w-10 py-0.5">店舗数</th>
+                <th class="border border-slate-400 w-16 py-0.5">金額</th>
+              </tr>
+            </thead>
+            <tbody>${detailRowsHtml}</tbody>
+            <tfoot class="bg-slate-50 font-bold text-[11px]">
+              <tr class="h-7">
+                <td colspan="4" class="border border-slate-400 text-center tracking-[0.5em]">小計</td>
+                <td class="border border-slate-400 text-center">${sumUnit}</td>
+                <td class="border border-slate-400 px-1.5 text-right">${sumSurvey.toLocaleString('ja-JP')}</td>
+                <td class="border border-slate-400 text-center">${sumStores}</td>
+                <td class="border border-slate-400 px-1.5 text-right">${sumInput.toLocaleString('ja-JP')}</td>
+                <td class="border border-slate-400 px-1.5 text-right">${sumExtra.toLocaleString('ja-JP')}</td>
+                <td class="border border-slate-400 px-1.5 text-right">${sumBuild.toLocaleString('ja-JP')}</td>
+                <td class="border border-slate-400 px-1.5 text-right">${sumHotel.toLocaleString('ja-JP')}</td>
+                <td class="border border-slate-400 px-1.5 text-right">${sumTrans.toLocaleString('ja-JP')}</td>
+                <td class="border border-slate-400 px-1.5 text-right">${sumMisc.toLocaleString('ja-JP')}</td>
+                <td class="border border-slate-400 px-1.5 text-right">${subtotal.toLocaleString('ja-JP')}</td>
+                <td class="border border-slate-400"></td>
+              </tr>
+              <tr class="h-7">
+                <td colspan="4" class="border border-slate-400 text-center">消費税（${taxRate}%）</td>
+                <td colspan="9" class="border border-slate-400"></td>
+                <td class="border border-slate-400 px-1.5 text-right">${taxAmt.toLocaleString('ja-JP')}</td>
+                <td class="border border-slate-400"></td>
+              </tr>
+              <tr class="h-7 text-xs">
+                <td colspan="4" class="border border-slate-400 text-center tracking-[0.4em]">TOTAL</td>
+                <td colspan="9" class="border border-slate-400"></td>
+                <td class="border border-slate-400 px-1.5 text-right">${totalAmt.toLocaleString('ja-JP')}</td>
+                <td class="border border-slate-400"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      `;
+    }
+
+    // タブ3: 支払明細書（株式会社ドリームステージ様形式・完全版）
+    function renderPayslipTab() {
+      const select = document.getElementById('payslipStaffSelect');
+      const container = document.getElementById('payslipContainer');
+      if (!select || !container) return;
+
+      const mKey = monthSelect.value;
+      const mInfo = MONTHS[mKey];
+      const { staffMap } = getAllAreasMonthlyStats(mKey);
+      const allNames = Object.keys(staffMap).sort();
+
+      const prevVal = select.value;
+      select.innerHTML = '';
+      allNames.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        select.appendChild(opt);
+      });
+      if (allNames.includes(prevVal)) {
+        select.value = prevVal;
+      } else if (allNames.includes('大塚')) {
+        select.value = '大塚';
+      }
+
+      const targetName = select.value || '';
+      const stats = staffMap[targetName] || { morning: 0, noon: 0, night: 0, total: 0, byArea: {} };
+      const rateObj = getStaffRate(targetName);
+
+      // エリア別支払単価（単価・設定タブの値を反映）
+      const areaUnitPrice = (aKey) => Number(getAreaRate(aKey).pay) || 0;
+
+      // お支払日・発行日（翌々月15日を目安に設定）
+      const payDateObj = new Date(mInfo.year, mInfo.month + 1, 15);
+      const payY = payDateObj.getFullYear();
+      const payM = payDateObj.getMonth() + 1;
+      const payD = payDateObj.getDate();
+      const issueDateSlash = `${payY}/${String(payM).padStart(2, '0')}/${String(payD).padStart(2, '0')}`;
+      const payDateJp = `${payY}年${payM}月${payD}日`;
+
+      // 明細行（全7エリアのうち稼働があるものを出力）
+      const areaOrder = ['nishi', 'higashi', 'minami', 'mifune', 'kikuyo', 'miyakonojo', 'kagoshima'];
+      const activeRows = [];
+      let subTotalAmount = 0;
+      let subTotalCount = 0;
+
+      areaOrder.forEach(aKey => {
+        const count = (stats.byArea && stats.byArea[aKey]) || 0;
+        if (count > 0) {
+          const unitPrice = areaUnitPrice(aKey);
+          const amount = unitPrice * count;
+          subTotalAmount += amount;
+          subTotalCount += count;
+          activeRows.push({
+            areaName: `${AREAS[aKey]}エリア`,
+            unitPrice,
+            count,
+            amount
+          });
+        }
+      });
+
+      const newYearAllowance = 0; // 正月手当（税込）
+      const innerTax = Math.floor(subTotalAmount * 0.1); // 内消費税額（10%）
+      const advancePay = 0; // 仮払金
+      const adjPlus = 0; // 振込調整額 (+)
+      const adjMinus = 0; // 振込調整額 (-)
+      // その他（大塚さんは指定エリアの合計回数×150＋菊陽×300を自動計算）
+      let otherPay = Number(rateObj.transport) || 0;
+      if (targetName === '大塚') {
+        const b = stats.byArea || {};
+        const nishi = b.nishi || 0;
+        const higashi = b.higashi || 0;
+        const minami = b.minami || 0;
+        const mifune = b.mifune || 0;
+        const kikuyo = b.kikuyo || 0;
+        otherPay = (nishi + higashi + minami + mifune) * 150 + kikuyo * 300;
+      }
+      const finalPay = subTotalAmount + newYearAllowance - advancePay + adjPlus - adjMinus + otherPay;
+
+      // 15行のテーブルボディを生成
+      let rowsHtml = '';
+      for (let i = 0; i < 15; i++) {
+        const r = activeRows[i];
+        if (r) {
+          rowsHtml += `
+            <tr class="h-8 text-xs">
+              <td class="border border-slate-400 text-center">${i + 1}</td>
+              <td class="border border-slate-400 px-3 text-left">${r.areaName}</td>
+              <td class="border border-slate-400 px-3 text-right">${r.unitPrice.toLocaleString('ja-JP')}</td>
+              <td class="border border-slate-400 px-3 text-right">${r.count}</td>
+              <td class="border border-slate-400 px-3 text-right">${r.amount.toLocaleString('ja-JP')}</td>
+              <td class="border border-slate-400 px-3 text-left"></td>
+            </tr>`;
+        } else {
+          rowsHtml += `
+            <tr class="h-8 text-xs">
+              <td class="border border-slate-400 text-center">${i + 1}</td>
+              <td class="border border-slate-400 px-3"></td>
+              <td class="border border-slate-400 px-3"></td>
+              <td class="border border-slate-400 px-3"></td>
+              <td class="border border-slate-400 px-3 text-right">0</td>
+              <td class="border border-slate-400 px-3"></td>
+            </tr>`;
+        }
+      }
+
+      const displayName = STAFF_FULL_NAMES[targetName] || targetName;
+
+      container.innerHTML = `
+        <div class="text-slate-900">
+          <!-- ヘッダー -->
+          <div class="flex justify-between items-start mb-4">
+            <h2 class="text-2xl sm:text-3xl font-bold tracking-wider">支払明細書</h2>
+            <div class="text-xs sm:text-sm text-right">
+              <span class="mr-3">発行日</span>
+              <span>${issueDateSlash}</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-5">
+            <!-- 左側：対象月・氏名・挨拶文 -->
+            <div>
+              <p class="text-base sm:text-lg font-medium mb-3 pl-4">${mInfo.year}年${mInfo.month}月分</p>
+              <div class="border-b-2 border-slate-500 pb-1.5 mb-5 flex justify-between items-baseline px-6">
+                <span class="text-lg sm:text-xl font-bold tracking-widest">${displayName}</span>
+                <span class="text-base sm:text-lg">様</span>
+              </div>
+              <div class="text-xs sm:text-sm space-y-2 leading-relaxed">
+                <p>毎度ありがとうございます。</p>
+                <p>下記の通りお支払い申し上げます。</p>
+                <p class="pt-1"><span class="mr-4">お支払日</span><span class="font-medium">${payDateJp}</span></p>
+              </div>
+            </div>
+
+            <!-- 右側：会社情報 -->
+            <div class="text-xs sm:text-sm space-y-1.5 sm:pl-10 pt-2">
+              <div class="flex items-baseline gap-3">
+                <span class="text-slate-600 w-20 shrink-0 text-right">会社名</span>
+                <span class="text-base sm:text-lg font-bold">${appSettings.companyName}</span>
+              </div>
+              <div class="flex items-baseline gap-3">
+                <span class="text-slate-600 w-20 shrink-0 text-right">住　所</span>
+                <span class="text-[11px]">〒891-0102 鹿児島県鹿児島市星ヶ峯6丁目45-2</span>
+              </div>
+              <div class="flex items-baseline gap-3">
+                <span class="text-slate-600 w-20 shrink-0 text-right">TEL&amp;FAX</span>
+                <span>: 099-264-4354</span>
+              </div>
+              <div class="flex items-baseline gap-3">
+                <span class="text-slate-600 w-20 shrink-0 text-right">担当者</span>
+                <span>: 山本</span>
+              </div>
+              <div class="flex items-baseline gap-3">
+                <span class="text-slate-600 w-20 shrink-0 text-right">登録番号</span>
+                <span>: ${appSettings.invoiceNum}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- サマリー表（上段・下段） -->
+          <div class="mb-6 overflow-x-auto">
+            <table class="border-collapse border border-slate-500 text-xs sm:text-sm mb-[-1px]">
+              <thead class="bg-slate-50">
+                <tr>
+                  <th class="border border-slate-400 py-1.5 px-3 w-24 font-medium">就労回数</th>
+                  <th class="border border-slate-400 py-1.5 px-3 w-32 font-medium">小計（税込）</th>
+                  <th class="border border-slate-400 py-1.5 px-2 w-28 font-medium text-[11px]">正月手当（税込）</th>
+                  <th class="border border-slate-400 py-1.5 px-3 w-28 font-medium">内消費税額</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="h-10 font-bold">
+                  <td class="border border-slate-400 px-3 text-right">${stats.total} <span class="text-xs font-normal ml-1">回</span></td>
+                  <td class="border border-slate-400 px-3 text-right">${subTotalAmount.toLocaleString('ja-JP')}</td>
+                  <td class="border border-slate-400 px-3 text-right">${newYearAllowance.toLocaleString('ja-JP')}</td>
+                  <td class="border border-slate-400 px-3 text-right">${innerTax.toLocaleString('ja-JP')}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <table class="w-full max-w-[680px] border-collapse border border-slate-500 text-xs sm:text-sm">
+              <thead class="bg-slate-50">
+                <tr>
+                  <th class="border border-slate-400 py-1.5 px-2 w-24 font-medium">仮払金</th>
+                  <th class="border border-slate-400 py-1.5 px-2 w-28 font-medium text-[11px]">振込調整額（＋）</th>
+                  <th class="border border-slate-400 py-1.5 px-2 w-28 font-medium text-[11px]">振込調整額（－）</th>
+                  <th class="border border-slate-400 py-1.5 px-2 w-28 font-medium">その他</th>
+                  <th class="border border-slate-400 py-1.5 px-3 font-bold">支払確定額</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="h-10 font-bold">
+                  <td class="border border-slate-400 px-3 text-right">${advancePay.toLocaleString('ja-JP')}</td>
+                  <td class="border border-slate-400 px-3 text-right">${adjPlus.toLocaleString('ja-JP')}</td>
+                  <td class="border border-slate-400 px-3 text-right">${adjMinus.toLocaleString('ja-JP')}</td>
+                  <td class="border border-slate-400 px-3 text-right">${otherPay.toLocaleString('ja-JP')}</td>
+                  <td class="border border-slate-400 px-4 text-right text-base sm:text-lg">¥${finalPay.toLocaleString('ja-JP')}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 明細テーブル（No.1〜15） -->
+          <div class="overflow-x-auto mb-6">
+            <table class="w-full border-collapse border border-slate-500 text-xs">
+              <thead class="bg-slate-50">
+                <tr class="h-8">
+                  <th class="border border-slate-400 w-10 text-center font-medium">No.</th>
+                  <th class="border border-slate-400 px-3 text-center font-medium w-44">エリア名</th>
+                  <th class="border border-slate-400 px-2 text-center font-medium w-28">単価（税込）</th>
+                  <th class="border border-slate-400 px-2 text-center font-medium w-16">回数</th>
+                  <th class="border border-slate-400 px-2 text-center font-medium w-28">金額（税込）</th>
+                  <th class="border border-slate-400 px-3 text-center font-medium">備考</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml}
+              </tbody>
+              <tfoot>
+                <tr class="h-9 font-bold bg-slate-50">
+                  <td colspan="3" class="border border-slate-400 text-center tracking-widest">小計</td>
+                  <td class="border border-slate-400 px-3 text-right">${subTotalCount}</td>
+                  <td class="border border-slate-400 px-3 text-right text-sm">¥${subTotalAmount.toLocaleString('ja-JP')}</td>
+                  <td class="border border-slate-400 border-b-0 border-r-0 bg-white"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <!-- 下部注記 -->
+          <div class="text-[11px] sm:text-xs text-slate-800 space-y-1">
+            <p>※当社では業務委託契約の為、源泉徴収を行っておりません。個人にて確定申告にて納税をお願い申し上げます。</p>
+            <p>※当社はインボイス登録業者です。</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSettingsTab() {
+      const cb = appSettings.courseBills || createDefaultSettings().courseBills;
+      document.getElementById('setCourseNishiHigashi').value = cb.nishiHigashi;
+      document.getElementById('setCourseMinamiMifune').value = cb.minamiMifune;
+      document.getElementById('setCourseKikuyo').value = cb.kikuyo;
+      document.getElementById('setCourseKagoshima').value = cb.kagoshima;
+      document.getElementById('setCourseMiyakonojo').value = cb.miyakonojo;
+      document.getElementById('setTaxRate').value = appSettings.taxRate;
+      document.getElementById('setCompanyName').value = appSettings.companyName;
+      document.getElementById('setInvoiceNum').value = appSettings.invoiceNum;
+      document.getElementById('setCompanyAddr').value = appSettings.companyAddr;
+      document.getElementById('setBankInfo').value = appSettings.bankInfo;
+      const gasUrlEl = document.getElementById('setGasUrl');
+      if (gasUrlEl) gasUrlEl.value = appSettings.gasUrl || '';
+      const statusEl = document.getElementById('sheetSyncStatus');
+      if (statusEl) statusEl.textContent = appSettings.gasUrl ? '連携URL設定済み' : '未設定';
+
+      // 支払単価設定テーブル描画
+      const areaBody = document.getElementById('areaRatesBody');
+      if (areaBody) {
+        areaBody.innerHTML = '';
+        Object.keys(AREAS).forEach(aKey => {
+          const ar = getAreaRate(aKey);
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="py-2.5 px-3 font-semibold text-slate-800">${AREAS[aKey]}</td>
+            <td class="py-2 px-3 text-right">
+              <input type="number" data-area="${aKey}" data-field="pay" value="${ar.pay}" class="area-rate-input w-32 text-right border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </td>
+          `;
+          areaBody.appendChild(tr);
+        });
+
+        areaBody.querySelectorAll('.area-rate-input').forEach(inp => {
+          const handleRateUpdate = (e, notify) => {
+            const aKey = e.target.dataset.area;
+            const field = e.target.dataset.field;
+            const rawVal = e.target.value;
+            if (rawVal === '') return;
+            getAreaRate(aKey)[field] = Number(rawVal) || 0;
+            saveSettings();
+            renderPayslipTab();
+            renderInvoiceTab();
+            if (notify) showToast(`${AREAS[aKey]}の支払単価を更新しました`);
+          };
+          // 入力中も即時保存して更新時の巻き戻りを防止
+          inp.addEventListener('input', (e) => handleRateUpdate(e, false));
+          inp.addEventListener('change', (e) => handleRateUpdate(e, true));
+        });
+      }
+    }
+
+    // タブ切り替え
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.className = 'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 text-slate-300 hover:bg-slate-700 hover:text-white';
+        });
+        btn.className = 'tab-btn active px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 bg-indigo-600 text-white';
+
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(`tab-${target}`).classList.remove('hidden');
+      });
+    });
+
+    document.getElementById('saveGeneralSettingsBtn').addEventListener('click', () => {
+      appSettings.courseBills = {
+        nishiHigashi: Number(document.getElementById('setCourseNishiHigashi').value) || 0,
+        minamiMifune: Number(document.getElementById('setCourseMinamiMifune').value) || 0,
+        kikuyo:       Number(document.getElementById('setCourseKikuyo').value) || 0,
+        kagoshima:    Number(document.getElementById('setCourseKagoshima').value) || 0,
+        miyakonojo:   Number(document.getElementById('setCourseMiyakonojo').value) || 0
+      };
+      appSettings.taxRate = Number(document.getElementById('setTaxRate').value) || 0;
+      appSettings.companyName = document.getElementById('setCompanyName').value;
+      appSettings.invoiceNum = document.getElementById('setInvoiceNum').value;
+      appSettings.companyAddr = document.getElementById('setCompanyAddr').value;
+      appSettings.bankInfo = document.getElementById('setBankInfo').value;
+      saveSettings();
+      renderPayslipTab();
+      renderInvoiceTab();
+      showToast('基本設定を保存しました');
+    });
+
+    document.getElementById('personalStaffSelect').addEventListener('change', renderPersonalTab);
+    document.getElementById('payslipStaffSelect').addEventListener('change', renderPayslipTab);
+    document.getElementById('invoiceClientInput').addEventListener('input', (e) => {
+      appSettings.clientName = e.target.value;
+      saveSettings();
+      renderInvoiceTab();
+    });
+    document.getElementById('invoiceDueInput').addEventListener('input', (e) => {
+      appSettings.dueDate = e.target.value;
+      saveSettings();
+      renderInvoiceTab();
+    });
+
+    // CSV出力
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const mKey = monthSelect.value;
+      const aKey = areaSelect.value;
+      const mInfo = MONTHS[mKey];
+      const isAll = aKey === 'all';
+      const areaName = isAll ? '全7エリア' : AREAS[aKey];
+
+      let csv = `\uFEFF${mInfo.year}年${mInfo.month}月 ${areaName} シフト表\n`;
+      if (isAll) {
+        csv += 'エリア,日,曜日,朝,昼,夜\n';
+        Object.keys(AREAS).forEach(k => {
+          const areaShifts = shiftData[mKey][k];
+          for (let d = 1; d <= mInfo.days; d++) {
+            const dow = WEEKDAYS[new Date(mInfo.year, mInfo.month - 1, d).getDay()];
+            const s = areaShifts[d] || ['', '', ''];
+            csv += `${AREAS[k]},${d},${dow},${s[0]},${s[1]},${s[2]}\n`;
+          }
+        });
+      } else {
+        const areaShifts = shiftData[mKey][aKey];
+        csv += '日,曜日,朝,昼,夜\n';
+        for (let d = 1; d <= mInfo.days; d++) {
+          const dow = WEEKDAYS[new Date(mInfo.year, mInfo.month - 1, d).getDay()];
+          const s = areaShifts[d] || ['', '', ''];
+          csv += `${d},${dow},${s[0]},${s[1]},${s[2]}\n`;
+        }
+      }
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `shift_${mKey}_${aKey}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSVをダウンロードしました');
+    });
+
+    // イベントリスナー
+    const GAS_TEMPLATE_CODE = `function getSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName('シフトデータ') || ss.insertSheet('シフトデータ');
+}
+
+function doGet(e) {
+  try {
+    const sheet = getSheet();
+    const lastRow = sheet.getLastRow();
+    let jsonStr = '';
+    if (lastRow >= 1) {
+      const values = sheet.getRange(1, 1, lastRow, 1).getValues();
+      jsonStr = values.map(function(r) { return r[0]; }).join('');
+    }
+    const payload = jsonStr || '{}';
+    const callback = e && e.parameter && e.parameter.callback;
+    if (callback) {
+      return ContentService.createTextOutput(callback + '(' + payload + ')')
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return ContentService.createTextOutput(payload)
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    const errJson = JSON.stringify({ status: 'error', message: String(err) });
+    const callback = e && e.parameter && e.parameter.callback;
+    if (callback) {
+      return ContentService.createTextOutput(callback + '(' + errJson + ')')
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return ContentService.createTextOutput(errJson)
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doPost(e) {
+  try {
+    const sheet = getSheet();
+    const data = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    const chunkSize = 45000; // 1セル50,000文字上限を回避するため分割保存
+    const chunks = [];
+    for (let i = 0; i < data.length; i += chunkSize) {
+      chunks.push([data.slice(i, i + chunkSize)]);
+    }
+    sheet.clearContents();
+    if (chunks.length > 0) {
+      sheet.getRange(1, 1, chunks.length, 1).setValues(chunks);
+    }
+    sheet.getRange(1, 2).setValue('最終更新: ' + new Date().toLocaleString('ja-JP'));
+
+    // 人間が見やすい「シフト一覧」シートも自動生成・更新
+    try {
+      const parsed = JSON.parse(data);
+      if (parsed && parsed.shiftData) {
+        updateShiftListSheet(parsed.shiftData);
+      }
+    } catch (listErr) {
+      // JSON解析失敗時は一覧更新をスキップし、生データ保存を優先
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', chunks: chunks.length }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function updateShiftListSheet(shiftData) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const listSheet = ss.getSheetByName('シフト一覧') || ss.insertSheet('シフト一覧');
+  const areaKeys = ['nishi', 'higashi', 'minami', 'mifune', 'kikuyo', 'miyakonojo', 'kagoshima'];
+  const areaLabels = {
+    nishi: '熊本市西区',
+    higashi: '熊本市東区',
+    minami: '熊本市南区',
+    mifune: '熊本県御船',
+    kikuyo: '熊本県菊陽',
+    miyakonojo: '都城',
+    kagoshima: '鹿児島'
+  };
+  const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+
+  // エリア別のヘッダー色（アプリの個人別シフト表と統一）
+  const areaHeaderColors = {
+    nishi: '#ffffff',      // 熊本市西区：白
+    higashi: '#ff7272',    // 熊本市東区：赤
+    minami: '#00a2ff',     // 熊本市南区：青
+    mifune: '#ffff70',     // 熊本県御船：黄
+    kikuyo: '#6bff6b',     // 熊本県菊陽：緑
+    miyakonojo: '#ffb366', // 都城：オレンジ
+    kagoshima: '#c4b5fd'   // 鹿児島：紫
+  };
+
+  // スタッフ別のセル背景色・文字色（アプリのバッジカラーと統一）
+  const staffColors = {
+    '大塚':    { bg: '#eff6ff', fg: '#1d4ed8' },
+    '佐川':    { bg: '#ecfdf5', fg: '#047857' },
+    '糸原':    { bg: '#faf5ff', fg: '#7e22ce' },
+    '渋谷':    { bg: '#fffbeb', fg: '#b45309' },
+    '松野':    { bg: '#fff1f2', fg: '#be123c' },
+    '松井':    { bg: '#ecfeff', fg: '#0e7490' },
+    '三笘':    { bg: '#fff7ed', fg: '#c2410c' },
+    '水上':    { bg: '#f0fdfa', fg: '#0f766e' },
+    '秋山(美)': { bg: '#fdf2f8', fg: '#be185d' },
+    '秋山(恵)': { bg: '#fdf4ff', fg: '#a21caf' },
+    '下沖':    { bg: '#eef2ff', fg: '#4338ca' },
+    '塩見':    { bg: '#f0f9ff', fg: '#0369a1' },
+    '中瀬':    { bg: '#f7fee7', fg: '#4d7c0f' },
+    '草留':    { bg: '#fffbeb', fg: '#92400e' },
+    '山本':    { bg: '#f5f3ff', fg: '#6d28d9' },
+    '尾﨑':    { bg: '#eff6ff', fg: '#1e40af' },
+    '若林':    { bg: '#ecfdf5', fg: '#065f46' },
+    '池田':    { bg: '#fff1f2', fg: '#9f1239' },
+    '清水':    { bg: '#ecfeff', fg: '#155e75' },
+    '内村':    { bg: '#eef2ff', fg: '#3730a3' }
+  };
+
+  // 1行目：エリア名ヘッダー、2行目：朝/昼/夜ヘッダー
+  const header1 = ['対象月', '日', '曜日'];
+  const header2 = ['', '', ''];
+  areaKeys.forEach(function(aKey) {
+    header1.push(areaLabels[aKey], '', '');
+    header2.push('朝(11:00)', '昼(15:00)', '夜(19:00)');
+  });
+
+  const rows = [header1, header2];
+  const bgRows = [];
+  const fgRows = [];
+
+  // ヘッダー行の色配列
+  const h1Bg = ['#e2e8f0', '#e2e8f0', '#e2e8f0'];
+  const h2Bg = ['#e2e8f0', '#e2e8f0', '#e2e8f0'];
+  const hFg  = new Array(header1.length).fill('#0f172a');
+  areaKeys.forEach(function(aKey) {
+    const c = areaHeaderColors[aKey] || '#e2e8f0';
+    h1Bg.push(c, c, c);
+    h2Bg.push(c, c, c);
+  });
+  bgRows.push(h1Bg, h2Bg);
+  fgRows.push(hFg, hFg);
+
+  const monthKeys = Object.keys(shiftData).sort();
+
+  monthKeys.forEach(function(mKey) {
+    const parts = mKey.split('-');
+    const year = Number(parts[0]);
+    const month = Number(parts[1]);
+    const daysInMonth = (year && month) ? new Date(year, month, 0).getDate() : 31;
+    const areaObj = shiftData[mKey] || {};
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dowNum = (year && month) ? new Date(year, month - 1, d).getDay() : -1;
+      const dow = dowNum >= 0 ? weekdays[dowNum] : '';
+      const isSun = dowNum === 0;
+      const isSat = dowNum === 6;
+      const rowBg = isSun ? '#fff1f2' : (isSat ? '#eff6ff' : '#ffffff');
+      const dateFg = isSun ? '#e11d48' : (isSat ? '#2563eb' : '#334155');
+
+      const row = [mKey, d, dow];
+      const bg = [rowBg, rowBg, rowBg];
+      const fg = ['#334155', dateFg, dateFg];
+
+      areaKeys.forEach(function(aKey) {
+        const slots = (areaObj[aKey] && areaObj[aKey][d]) ? areaObj[aKey][d] : ['', '', ''];
+        for (let s = 0; s < 3; s++) {
+          const val = String(slots[s] || '').trim();
+          row.push(val);
+          if (val) {
+            const firstName = val.split(/[\/／]/)[0].trim();
+            const sc = staffColors[firstName] || { bg: '#f1f5f9', fg: '#334155' };
+            bg.push(sc.bg);
+            fg.push(sc.fg);
+          } else {
+            bg.push(rowBg);
+            fg.push('#334155');
+          }
+        }
+      });
+
+      rows.push(row);
+      bgRows.push(bg);
+      fgRows.push(fg);
+    }
+  });
+
+  listSheet.clearContents();
+  if (rows.length > 0) {
+    const colCount = rows[0].length;
+    const range = listSheet.getRange(1, 1, rows.length, colCount);
+    range.setValues(rows);
+    range.setBackgrounds(bgRows);
+    range.setFontColors(fgRows);
+    range.setHorizontalAlignment('center');
+    range.setVerticalAlignment('middle');
+
+    // 罫線とヘッダー書式・セル結合
+    range.setBorder(true, true, true, true, true, true, '#cbd5e1', SpreadsheetApp.BorderStyle.SOLID);
+    listSheet.getRange(1, 1, 2, colCount).setFontWeight('bold');
+    listSheet.getRange(1, 1, 2, 1).merge();
+    listSheet.getRange(1, 2, 2, 1).merge();
+    listSheet.getRange(1, 3, 2, 1).merge();
+    areaKeys.forEach(function(aKey, idx) {
+      const startCol = 4 + idx * 3;
+      listSheet.getRange(1, startCol, 1, 3).merge();
+    });
+    listSheet.setFrozenRows(2);
+    listSheet.setFrozenColumns(3);
+  }
+}`;
+
+    function fetchGasJsonp(url) {
+      return new Promise((resolve, reject) => {
+        const cbName = 'gasCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        const sep = url.includes('?') ? '&' : '?';
+        script.src = `${url}${sep}callback=${cbName}&_t=${Date.now()}`;
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('JSONP timeout'));
+        }, 12000);
+        function cleanup() {
+          clearTimeout(timer);
+          if (script.parentNode) script.parentNode.removeChild(script);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+        }
+        window[cbName] = (data) => {
+          cleanup();
+          resolve(data);
+        };
+        script.onerror = () => {
+          cleanup();
+          reject(new Error('JSONP load error'));
+        };
+        document.body.appendChild(script);
+      });
+    }
+
+    async function pushToSheet() {
+      const url = (appSettings.gasUrl || '').trim();
+      if (!url) {
+        showToast('ヘッダーの「GAS設定」でURLを設定してください');
+        return;
+      }
+      try {
+        const statusEl = document.getElementById('sheetSyncStatus');
+        if (statusEl) statusEl.textContent = '送信中...';
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ shiftData, appSettings, updatedAt: new Date().toISOString() })
+        });
+        if (statusEl) statusEl.textContent = `送信済み (${new Date().toLocaleTimeString('ja-JP')})`;
+        showToast('スプレッドシートへ送信しました');
+      } catch (e) {
+        console.error(e);
+        showToast('送信に失敗しました。URLと権限を確認してください');
+      }
+    }
+
+    async function pullFromSheet() {
+      const url = (appSettings.gasUrl || '').trim();
+      if (!url) {
+        showToast('ヘッダーの「GAS設定」でURLを設定してください');
+        return;
+      }
+      try {
+        const statusEl = document.getElementById('sheetSyncStatus');
+        if (statusEl) statusEl.textContent = '読込中...';
+        let json;
+        try {
+          const sep = url.includes('?') ? '&' : '?';
+          const res = await fetch(`${url}${sep}_t=${Date.now()}`, { cache: 'no-store' });
+          json = await res.json();
+        } catch (fetchErr) {
+          // CORS制限時はJSONPで自動再取得
+          json = await fetchGasJsonp(url);
+        }
+        if (json && json.status === 'error') {
+          throw new Error(json.message || 'GAS error');
+        }
+        if (json && json.shiftData) {
+          shiftData = json.shiftData;
+          saveData();
+          syncMonthsFromData();
+        }
+        if (json && json.appSettings) {
+          const def = createDefaultSettings();
+          const currentRates = Object.assign({}, def.areaRates, appSettings.areaRates || {});
+          const remoteRates = json.appSettings.areaRates || {};
+          appSettings = Object.assign(def, appSettings, json.appSettings, {
+            gasUrl: url,
+            courseBills: Object.assign({}, def.courseBills, appSettings.courseBills || {}, json.appSettings.courseBills || {}),
+            areaRates: Object.assign({}, currentRates, remoteRates)
+          });
+          saveSettings();
+        }
+        render();
+        renderPersonalTab();
+        renderPayslipTab();
+        renderInvoiceTab();
+        renderSettingsTab();
+        if (statusEl) statusEl.textContent = `読込済み (${new Date().toLocaleTimeString('ja-JP')})`;
+        showToast('スプレッドシートから読み込みました');
+      } catch (e) {
+        console.error(e);
+        showToast('読込に失敗しました。GASコードとデプロイ権限を確認してください');
+      }
+    }
+
+    document.getElementById('saveGasUrlBtn').addEventListener('click', () => {
+      appSettings.gasUrl = document.getElementById('setGasUrl').value.trim();
+      saveSettings();
+      renderSettingsTab();
+      showToast('GAS URLを保存しました');
+    });
+    document.getElementById('pushToSheetBtn').addEventListener('click', pushToSheet);
+    document.getElementById('syncSheetBtn').addEventListener('click', pushToSheet);
+    document.getElementById('pullFromSheetBtn').addEventListener('click', pullFromSheet);
+    document.getElementById('pullSheetHeaderBtn').addEventListener('click', pullFromSheet);
+    const gasModal = document.getElementById('gasModal');
+    document.getElementById('openGasModalBtn').addEventListener('click', () => {
+      const gasUrlEl = document.getElementById('setGasUrl');
+      if (gasUrlEl) gasUrlEl.value = appSettings.gasUrl || '';
+      const statusEl = document.getElementById('sheetSyncStatus');
+      if (statusEl) statusEl.textContent = appSettings.gasUrl ? '連携URL設定済み' : '未設定';
+      gasModal.classList.remove('hidden');
+      gasModal.classList.add('flex');
+    });
+    document.getElementById('closeGasModalBtn').addEventListener('click', () => {
+      gasModal.classList.add('hidden');
+      gasModal.classList.remove('flex');
+    });
+    gasModal.addEventListener('click', (e) => {
+      if (e.target === gasModal) {
+        gasModal.classList.add('hidden');
+        gasModal.classList.remove('flex');
+      }
+    });
+    document.getElementById('copyGasCodeBtn').addEventListener('click', () => {
+      const ta = document.createElement('textarea');
+      ta.value = GAS_TEMPLATE_CODE;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('GASコードをコピーしました');
+    });
+
+    document.getElementById('addNextMonthBtn').addEventListener('click', createNextMonth);
+    monthSelect.addEventListener('change', () => {
+      render();
+      renderPersonalTab();
+      renderPayslipTab();
+      renderInvoiceTab();
+    });
+    areaSelect.addEventListener('change', render);
+
+    // 初期描画
+    render();
+    renderPersonalTab();
+    renderPayslipTab();
+    renderInvoiceTab();
+    renderSettingsTab();
+  </script>
+</body>
+</html>
