@@ -60,6 +60,10 @@
         border: none !important;
         padding: 0 !important;
       }
+      .overflow-x-auto, .max-h-\[650px\] {
+        max-height: none !important;
+        overflow: visible !important;
+      }
     }
   </style>
 </head>
@@ -130,26 +134,9 @@
           <i class="fa-solid fa-file-csv"></i>
           <span>CSV出力</span>
         </button>
-      </div>
-    </div>
-
-    <!-- ナビゲーションタブ -->
-    <div id="navTabs" class="bg-slate-800 border-t border-slate-700">
-      <div class="max-w-[1600px] mx-auto px-4 flex overflow-x-auto gap-1 py-1.5">
-        <button data-tab="shift" class="tab-btn active px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 bg-indigo-600 text-white">
-          <i class="fa-solid fa-table"></i> 1. シフト管理表
-        </button>
-        <button data-tab="personal" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 text-slate-300 hover:bg-slate-700 hover:text-white">
-          <i class="fa-solid fa-user-clock"></i> 2. 個人別シフト表
-        </button>
-        <button data-tab="payslip" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 text-slate-300 hover:bg-slate-700 hover:text-white">
-          <i class="fa-solid fa-file-invoice-dollar"></i> 3. 支払明細書
-        </button>
-        <button data-tab="invoice" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 text-slate-300 hover:bg-slate-700 hover:text-white">
-          <i class="fa-solid fa-file-invoice"></i> 4. 請求書
-        </button>
-        <button data-tab="settings" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 text-slate-300 hover:bg-slate-700 hover:text-white">
-          <i class="fa-solid fa-gear"></i> 5. 単価・設定
+        <button id="exportPdfBtn" type="button" onclick="window.print()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm">
+          <i class="fa-solid fa-file-pdf"></i>
+          <span>PDF出力</span>
         </button>
       </div>
     </div>
@@ -181,10 +168,16 @@
       </section>
 
       <!-- シフト表本体 -->
-      <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden print-area">
         <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
           <h2 id="tableTitle" class="font-bold text-slate-800 text-base sm:text-lg">シフト表</h2>
-          <span class="text-xs text-slate-500">セルをクリックして直接編集できます（自動保存）</span>
+          <div class="flex items-center gap-3">
+            <span class="no-print text-xs text-slate-500">セルをクリックして直接編集できます（自動保存）</span>
+            <button type="button" onclick="window.print()" class="no-print bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+              <i class="fa-solid fa-file-pdf"></i>
+              <span>PDF出力</span>
+            </button>
+          </div>
         </div>
         <div class="overflow-x-auto max-h-[650px]">
           <table class="w-full text-xs sm:text-sm text-center border-collapse">
