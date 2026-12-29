@@ -1358,7 +1358,7 @@
       } else {
         let exTax = 0;
         if (aKey === 'nishi' || aKey === 'higashi') exTax = (Number(cb.nishiHigashi) || 0) / 2;
-        else if (aKey === 'minami') exTax = Number(cb.minamiMifune) || 0;
+        else if (aKey === 'minami' || aKey === 'mifune') exTax = (Number(cb.minamiMifune) || 0) / 2;
         else if (aKey === 'kikuyo') exTax = Number(cb.kikuyo) || 0;
         else if (aKey === 'kagoshima') exTax = Number(cb.kagoshima) || 0;
         else if (aKey === 'miyakonojo') exTax = Number(cb.miyakonojo) || 0;
