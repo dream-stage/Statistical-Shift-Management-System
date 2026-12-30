@@ -2336,7 +2336,7 @@ function doPost(e) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `shift_${mKey}_${aKey}.csv`;
+        a.download = `シフト表_${mKey}_${aKey}.csv`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -2345,7 +2345,7 @@ function doPost(e) {
       });
     }
 
-    // PDF出力（html2pdf.js）
+    // PDF出力（印刷画面からの「PDFに保存」に完全対応 + html2pdf.js試行）
     function exportToPdf(targetTab) {
       const tab = targetTab || currentTab;
       const mKey = monthSelect.value;
@@ -2355,34 +2355,11 @@ function doPost(e) {
         showToast('出力対象が見つかりません');
         return;
       }
-      if (typeof html2pdf === 'undefined') {
-        showToast('PDFライブラリを読み込み中です。少し待ってからお試しください');
-        return;
+
+      // 対象タブが非表示の場合は一時的に切り替えてから出力
+      if (tab !== currentTab) {
+        switchTab(tab);
       }
-
-      const clone = printArea.cloneNode(true);
-      clone.querySelectorAll('.no-print').forEach(el => el.remove());
-      clone.querySelectorAll('.overflow-x-auto, .max-h-\\[650px\\]').forEach(el => {
-        el.style.maxHeight = 'none';
-        el.style.overflow = 'visible';
-      });
-      clone.querySelectorAll('input').forEach(inp => {
-        const span = document.createElement('span');
-        span.textContent = inp.value;
-        span.style.fontSize = '10px';
-        span.style.fontWeight = '600';
-        inp.replaceWith(span);
-      });
-
-      const wrapper = document.createElement('div');
-      wrapper.style.position = 'fixed';
-      wrapper.style.left = '-9999px';
-      wrapper.style.top = '0';
-      wrapper.style.width = '760px';
-      wrapper.style.background = '#ffffff';
-      wrapper.style.padding = '8px';
-      wrapper.appendChild(clone);
-      document.body.appendChild(wrapper);
 
       const fileName = tab === 'shift'
         ? `シフト表_${mKey}_${aKey}.pdf`
@@ -2392,20 +2369,32 @@ function doPost(e) {
             ? `支払明細書_${mKey}.pdf`
             : `請求書_${mKey}.pdf`;
 
-      html2pdf().set({
-        margin: [6, 6, 6, 6],
-        filename: fileName,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, windowWidth: 780 },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-      }).from(wrapper).save().then(() => {
-        document.body.removeChild(wrapper);
-        showToast('PDFを出力しました');
-      }).catch((err) => {
-        console.error(err);
-        if (wrapper.parentNode) document.body.removeChild(wrapper);
-        showToast('PDF出力に失敗しました');
-      });
+      if (typeof html2pdf !== 'undefined') {
+        try {
+          showToast('PDFを作成中です...');
+          const opt = {
+            margin: [6, 6, 6, 6],
+            filename: fileName,
+            image: { type: 'jpeg', quality: 0.95 },
+            html2canvas: { scale: 1.5, useCORS: true, logging: false },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+          };
+          html2pdf().set(opt).from(printArea).save().then(() => {
+            showToast('PDFを出力しました');
+          }).catch((err) => {
+            console.error('PDF出力エラー:', err);
+            showToast('印刷画面で送信先を「PDFに保存」にして出力してください');
+            setTimeout(() => window.print(), 200);
+          });
+          return;
+        } catch (e) {
+          console.error('PDF例外:', e);
+        }
+      }
+
+      // フォールバック：ブラウザ標準の印刷（PDF保存）
+      showToast('印刷画面で送信先を「PDFに保存」にして出力してください');
+      setTimeout(() => window.print(), 200);
     }
 
     // 初期描画
