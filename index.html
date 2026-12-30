@@ -122,6 +122,7 @@
             <option value="2026-10">2026年10月</option>
             <option value="2026-11">2026年11月</option>
             <option value="2026-12" selected>2026年12月</option>
+            <option value="2027-01">2027年1月</option>
           </select>
           <button id="addNextMonthBtn" type="button" title="翌月のシフト表を新規作成" class="ml-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded transition flex items-center gap-1 whitespace-nowrap">
             <i class="fa-solid fa-plus"></i>
@@ -511,7 +512,8 @@
       '2026-09': { year: 2026, month: 9, days: 30, holidays: [21, 22, 23] },
       '2026-10': { year: 2026, month: 10, days: 31, holidays: [12] },
       '2026-11': { year: 2026, month: 11, days: 30, holidays: [3, 23] },
-      '2026-12': { year: 2026, month: 12, days: 31, holidays: [] }
+      '2026-12': { year: 2026, month: 12, days: 31, holidays: [] },
+      '2027-01': { year: 2027, month: 1, days: 31, holidays: [1, 11] }
     };
 
     const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -853,6 +855,19 @@
             const days = new Date(y, m, 0).getDate();
             MONTHS[mKey] = { year: y, month: m, days, holidays: [] };
           }
+        }
+      });
+      // MONTHSに定義されている月がshiftDataに未作成の場合は空枠を補完
+      Object.keys(MONTHS).forEach(mKey => {
+        if (!shiftData[mKey]) {
+          shiftData[mKey] = {};
+          const dCount = MONTHS[mKey].days;
+          Object.keys(AREAS).forEach(aKey => {
+            shiftData[mKey][aKey] = {};
+            for (let d = 1; d <= dCount; d++) {
+              shiftData[mKey][aKey][d] = ['', '', ''];
+            }
+          });
         }
       });
       const currentVal = monthSelect.value;
@@ -2076,21 +2091,108 @@
         if (statusEl) statusEl.textContent = '送信中...';
         const payload = JSON.stringify({
           action: 'save',
+          updatedAt: new Date().toISOString(),
           shiftData,
           appSettings
         });
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: payload
-        });
-        if (statusEl) statusEl.textContent = `送信済み (${new Date().toLocaleTimeString('ja-JP')})`;
-        showToast('スプレッドシートへ送信しました');
+
+        let ok = false;
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: payload,
+            redirect: 'follow'
+          });
+          if (res.ok) {
+            const text = await res.text();
+            try {
+              const json = JSON.parse(text);
+              if (json && json.status === 'error') {
+                throw new Error(json.message || 'GAS保存エラー');
+              }
+            } catch (parseErr) {
+              // JSON以外の応答でもHTTP 200なら成功とみなす
+            }
+            ok = true;
+          }
+        } catch (corsErr) {
+          // CORS制限環境（iframe等）では no-cors 送信へ自動切替
+          await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: payload
+          });
+          ok = true;
+        }
+
+        if (ok) {
+          if (statusEl) statusEl.textContent = `送信済み (${new Date().toLocaleTimeString('ja-JP')})`;
+          showToast('スプレッドシートへ送信しました');
+        }
       } catch (e) {
-        console.error(e);
-        if (statusEl) statusEl.textContent = '送信エラー';
-        showToast('送信に失敗しました。GAS URLとネットワークを確認してください');
+        console.error('GAS送信エラー:', e);
+        if (statusEl) statusEl.textContent = '送信エラー（URL・権限を確認）';
+        showToast('送信に失敗しました。GAS URLとデプロイ権限（「全員」）を確認してください');
+      }
+    }
+
+    async function pullFromSheet(silent) {
+      const url = (appSettings.gasUrl || '').trim();
+      if (!url) {
+        if (!silent) showToast('ヘッダーの「GAS設定」でURLを設定してください');
+        return;
+      }
+      try {
+        const statusEl = document.getElementById('sheetSyncStatus');
+        if (statusEl) statusEl.textContent = '読込中...';
+        let json;
+        try {
+          const sep = url.includes('?') ? '&' : '?';
+          const res = await fetch(`${url}${sep}_t=${Date.now()}`, { cache: 'no-store', redirect: 'follow' });
+          json = await res.json();
+        } catch (fetchErr) {
+          // CORS制限時はJSONPで自動再取得
+          json = await fetchGasJsonp(url);
+        }
+        if (json && json.status === 'error') {
+          throw new Error(json.message || 'GAS error');
+        }
+        if (json && json.status === 'empty') {
+          if (statusEl) statusEl.textContent = 'シート未保存（空）';
+          if (!silent) showToast('スプレッドシートにまだデータがありません。先に「送信」してください');
+          return;
+        }
+        if (json && json.shiftData) {
+          shiftData = json.shiftData;
+          saveData();
+          syncMonthsFromData();
+        }
+        if (json && json.appSettings) {
+          const def = createDefaultSettings();
+          const currentRates = Object.assign({}, def.areaRates, appSettings.areaRates || {});
+          const remoteRates = json.appSettings.areaRates || {};
+          appSettings = Object.assign(def, appSettings, json.appSettings, {
+            gasUrl: url,
+            courseBills: Object.assign({}, def.courseBills, appSettings.courseBills || {}, json.appSettings.courseBills || {}),
+            areaRates: Object.assign({}, currentRates, remoteRates),
+            areaStores: Object.assign({}, def.areaStores, appSettings.areaStores || {}, json.appSettings.areaStores || {})
+          });
+          saveSettings();
+        }
+        render();
+        renderPersonalTab();
+        renderPayslipTab();
+        renderInvoiceTab();
+        renderSettingsTab();
+        if (statusEl) statusEl.textContent = `読込済み (${new Date().toLocaleTimeString('ja-JP')})`;
+        if (!silent) showToast('スプレッドシートから読み込みました');
+      } catch (e) {
+        console.error('GAS読込エラー:', e);
+        const statusEl = document.getElementById('sheetSyncStatus');
+        if (statusEl) statusEl.textContent = '読込エラー（URL・権限を確認）';
+        if (!silent) showToast('読込に失敗しました。GASコードとデプロイ権限（「全員」）を確認してください');
       }
     }
 
@@ -2403,6 +2505,11 @@ function doPost(e) {
     renderPayslipTab();
     renderInvoiceTab();
     renderSettingsTab();
+
+    // GAS URLが設定済みの場合は起動時にバックグラウンドで最新データを自動取得
+    if ((appSettings.gasUrl || '').trim()) {
+      pullFromSheet(true);
+    }
   </script>
 </body>
 </html>
