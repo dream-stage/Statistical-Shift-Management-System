@@ -74,6 +74,21 @@
         max-height: none !important;
         overflow: visible !important;
       }
+      .invoice-pdf-page {
+        page-break-after: always;
+        break-after: page;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .invoice-pdf-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .invoice-detail-page table {
+        width: 100% !important;
+        min-width: 0 !important;
+        font-size: 9px !important;
+      }
       #tab-shift .print-area > div:first-child {
         padding: 4px 8px !important;
       }
@@ -150,6 +165,32 @@
     .pdf-export-mode td:empty::after {
       content: "\00a0";
       display: inline-block;
+    }
+    /* 請求書2枚目（請求書明細・15列）をA4横幅いっぱいに綺麗に収める専用スタイル */
+    .pdf-export-mode .invoice-detail-page {
+      padding: 6px !important;
+      box-sizing: border-box !important;
+      overflow: visible !important;
+      width: 100% !important;
+      max-width: none !important;
+    }
+    .pdf-export-mode .invoice-detail-page table {
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      table-layout: auto !important;
+      border-collapse: collapse !important;
+    }
+    .pdf-export-mode .invoice-detail-page th,
+    .pdf-export-mode .invoice-detail-page td {
+      padding: 2px 3px !important;
+      font-size: 8.5px !important;
+      line-height: 1.2 !important;
+      white-space: nowrap !important;
+      width: auto !important;
+    }
+    .pdf-export-mode .invoice-detail-page td:nth-child(4) {
+      white-space: normal !important;
     }
   </style>
 </head>
@@ -1890,7 +1931,7 @@
 
       container.innerHTML = `
         <!-- 1ページ目：請求書 -->
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 sm:p-10 text-slate-900">
+        <div class="invoice-pdf-page bg-white rounded-xl shadow-sm border border-slate-200 p-6 sm:p-10 text-slate-900">
           <h2 class="text-center text-2xl sm:text-3xl font-bold tracking-[0.5em] mb-6">請求書</h2>
 
           <div class="flex flex-wrap justify-between items-start gap-4 mb-5">
@@ -1990,7 +2031,7 @@
         </div>
 
         <!-- 2ページ目：請求書明細 -->
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 overflow-x-auto text-slate-900">
+        <div class="invoice-pdf-page invoice-detail-page bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 overflow-x-auto text-slate-900">
           <h3 class="text-sm font-bold text-slate-700 mb-3">${mInfo.year}年${mInfo.month}月分 請求書明細</h3>
           <table class="w-full min-w-[820px] border-collapse border border-slate-500 text-[11px]">
             <thead class="bg-slate-50 text-center">
@@ -2961,32 +3002,8 @@ function doPost(e) {
 
         try {
           const captureEl = printArea;
-          const drawPdfFromCanvas = (canvas) => {
-            const imgData = canvas.toDataURL('image/jpeg', 0.96);
-            const jsPDFClass = (window.jspdf && window.jspdf.jsPDF) || (typeof jsPDF !== 'undefined' ? jsPDF : null);
-            if (!jsPDFClass) {
-              throw new Error('jsPDF is not available');
-            }
-            const pdf = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-            const pageW = pdf.internal.pageSize.getWidth();
-            const pageH = pdf.internal.pageSize.getHeight();
-            const margin = 5;
-            const availW = pageW - margin * 2;
-            const availH = pageH - margin * 2;
-
-            const scaleX = availW / canvas.width;
-            const scaleY = availH / canvas.height;
-            const ratio = Math.min(scaleX, scaleY);
-            const renderW = canvas.width * ratio;
-            const renderH = canvas.height * ratio;
-            const posX = (pageW - renderW) / 2;
-            const posY = (pageH - renderH) / 2;
-
-            pdf.addImage(imgData, 'JPEG', posX, posY, renderW, renderH);
-            pdf.save(fileName);
-          };
-
-          const canvasOpts = {
+          const jsPDFClass = (window.jspdf && window.jspdf.jsPDF) || (typeof jsPDF !== 'undefined' ? jsPDF : null);
+          const baseCanvasOpts = {
             scale: 2,
             useCORS: true,
             logging: false,
@@ -2995,21 +3012,156 @@ function doPost(e) {
             scrollY: 0
           };
 
-          const canvasPromise = (typeof html2canvas === 'function')
-            ? html2canvas(captureEl, canvasOpts)
-            : html2pdf().set({
-                margin: [5, 5, 5, 5],
-                filename: fileName,
-                image: { type: 'jpeg', quality: 0.96 },
-                html2canvas: canvasOpts,
-                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-              }).from(captureEl).toCanvas().get('canvas');
+          const captureToCanvas = (el, targetWidth) => {
+            const opts = Object.assign({}, baseCanvasOpts);
+            if (targetWidth) {
+              opts.width = targetWidth;
+              opts.windowWidth = Math.max(targetWidth + 80, document.documentElement.clientWidth || 1400);
+            }
+            if (typeof html2canvas === 'function') {
+              return html2canvas(el, opts);
+            }
+            return html2pdf().set({
+              margin: [5, 5, 5, 5],
+              filename: fileName,
+              image: { type: 'jpeg', quality: 0.96 },
+              html2canvas: opts,
+              jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            }).from(el).toCanvas().get('canvas');
+          };
 
-          canvasPromise.then((canvas) => {
+          const addCanvasToPdfPage = (pdf, canvas, isFirstPage, alignTop = false, fitWidthPriority = false) => {
+            if (!isFirstPage) pdf.addPage('a4', 'portrait');
+            const cW = Number(canvas && canvas.width) || 0;
+            const cH = Number(canvas && canvas.height) || 0;
+            if (cW <= 0 || cH <= 0) {
+              throw new Error(`Invalid canvas dimensions: ${cW}x${cH}`);
+            }
+            const imgData = canvas.toDataURL('image/jpeg', 0.96);
+            const pageW = pdf.internal.pageSize.getWidth();
+            const pageH = pdf.internal.pageSize.getHeight();
+            const margin = 5;
+            const availW = pageW - margin * 2;
+            const availH = pageH - margin * 2;
+
+            const scaleX = availW / cW;
+            const scaleY = availH / cH;
+            const ratio = fitWidthPriority
+              ? scaleX
+              : Math.min(scaleX, scaleY);
+            if (!Number.isFinite(ratio) || ratio <= 0) {
+              throw new Error(`Invalid PDF scale ratio: ${ratio}`);
+            }
+            const renderW = cW * ratio;
+            const renderH = Math.min(cH * ratio, availH);
+            const posX = (pageW - renderW) / 2;
+            const posY = alignTop ? margin : (pageH - renderH) / 2;
+
+            pdf.addImage(imgData, 'JPEG', posX, posY, renderW, renderH);
+          };
+
+          // 請求書タブは1ページ目（請求書）・2ページ目（請求書明細）をA4サイズ2枚に分けて出力
+          const invoicePages = tab === 'invoice'
+            ? Array.from(printArea.querySelectorAll('.invoice-pdf-page'))
+            : [];
+
+          if (invoicePages.length >= 2 && jsPDFClass) {
+            (async () => {
+              try {
+                const pdf = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                for (let idx = 0; idx < invoicePages.length; idx++) {
+                  const pageEl = invoicePages[idx];
+                  const isDetailPage = pageEl.classList.contains('invoice-detail-page');
+                  const savedPageStyle = {
+                    width: pageEl.style.width,
+                    maxWidth: pageEl.style.maxWidth,
+                    overflow: pageEl.style.overflow,
+                    padding: pageEl.style.padding,
+                    margin: pageEl.style.margin
+                  };
+                  const tbl = isDetailPage ? pageEl.querySelector('table') : null;
+                  const savedTblStyle = tbl ? {
+                    width: tbl.style.width,
+                    minWidth: tbl.style.minWidth,
+                    maxWidth: tbl.style.maxWidth
+                  } : null;
+
+                  // 非対象ページを一時的に隠して1ページずつ正確に描画
+                  invoicePages.forEach((p, i) => {
+                    p.style.display = i === idx ? 'block' : 'none';
+                  });
+
+                  if (isDetailPage) {
+                    const detailWidth = 794;
+                    printArea.style.width = `${detailWidth}px`;
+                    printArea.style.maxWidth = `${detailWidth}px`;
+                    printArea.style.padding = '6px';
+                    pageEl.style.width = '100%';
+                    pageEl.style.maxWidth = 'none';
+                    pageEl.style.padding = '6px';
+                    pageEl.style.overflow = 'visible';
+                    if (tbl) {
+                      tbl.style.width = '100%';
+                      tbl.style.minWidth = '0';
+                      tbl.style.maxWidth = '100%';
+                    }
+                  } else {
+                    printArea.style.width = '794px';
+                    printArea.style.maxWidth = '794px';
+                    printArea.style.padding = '6px';
+                    pageEl.style.width = '100%';
+                    pageEl.style.maxWidth = 'none';
+                    pageEl.style.overflow = 'visible';
+                  }
+
+                  let canvas;
+                  try {
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    const targetW = 794;
+                    canvas = await captureToCanvas(pageEl, targetW);
+                  } finally {
+                    pageEl.style.width = savedPageStyle.width;
+                    pageEl.style.maxWidth = savedPageStyle.maxWidth;
+                    pageEl.style.overflow = savedPageStyle.overflow;
+                    pageEl.style.padding = savedPageStyle.padding;
+                    pageEl.style.margin = savedPageStyle.margin;
+                    if (tbl && savedTblStyle) {
+                      tbl.style.width = savedTblStyle.width;
+                      tbl.style.minWidth = savedTblStyle.minWidth;
+                      tbl.style.maxWidth = savedTblStyle.maxWidth;
+                    }
+                    invoicePages.forEach(p => { p.style.display = ''; });
+                  }
+
+                  if (!canvas || typeof canvas.toDataURL !== 'function') {
+                    throw new Error('Canvas generation failed');
+                  }
+                  addCanvasToPdfPage(pdf, canvas, idx === 0, true, isDetailPage);
+                }
+                pdf.save(fileName);
+                restoreStyles();
+                showToast('請求書をA4サイズ2枚（明細はA4横幅合わせ）でPDF出力しました');
+              } catch (err) {
+                invoicePages.forEach(p => { p.style.display = ''; });
+                restoreStyles();
+                console.error('請求書PDF出力エラー:', err);
+                showToast('印刷画面で送信先を「PDFに保存」にして出力してください');
+                setTimeout(() => window.print(), 200);
+              }
+            })();
+            return;
+          }
+
+          captureToCanvas(captureEl).then((canvas) => {
             if (!canvas || typeof canvas.toDataURL !== 'function') {
               throw new Error('Canvas generation failed');
             }
-            drawPdfFromCanvas(canvas);
+            if (!jsPDFClass) {
+              throw new Error('jsPDF is not available');
+            }
+            const pdf = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            addCanvasToPdfPage(pdf, canvas, true, false);
+            pdf.save(fileName);
             restoreStyles();
             showToast('A4縦1ページに収めてPDFを出力しました');
           }).catch((err) => {
