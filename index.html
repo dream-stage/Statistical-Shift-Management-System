@@ -205,7 +205,7 @@
         </div>
         <div>
           <h1 class="text-lg sm:text-xl font-bold tracking-tight">統計シフト管理システム</h1>
-          <p class="text-xs text-slate-400">全7エリア 統合シフト管理・稼働統計ダッシュボード</p>
+          <p class="text-xs text-slate-400">全8エリア 統合シフト管理・稼働統計ダッシュボード</p>
         </div>
       </div>
 
@@ -360,7 +360,7 @@
     <div id="tab-personal" class="tab-panel hidden flex flex-col gap-5">
       <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
         <div class="flex flex-wrap items-center gap-3">
-          <label for="personalStaffSelect" class="text-sm font-bold text-slate-700">対象スタッフ（全7エリア横断）:</label>
+          <label for="personalStaffSelect" class="text-sm font-bold text-slate-700">対象スタッフ（全8エリア横断）:</label>
           <select id="personalStaffSelect" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
             <!-- JS生成 -->
           </select>
@@ -1607,20 +1607,17 @@
       const aKey = areaSelect.value;
       const mInfo = MONTHS[mKey];
       const isAll = aKey === 'all';
-      const areaName = isAll ? '全7エリア（すべて）' : AREAS[aKey];
+      const areaName = isAll ? '全8エリア（すべて）' : AREAS[aKey];
       const areaShifts = isAll ? null : shiftData[mKey][aKey];
 
       // タイトル更新
       const tableTitleEl = document.getElementById('tableTitle');
       if (tableTitleEl) tableTitleEl.textContent = `${mInfo.year}年${mInfo.month}月 ${areaName} シフト表`;
-      const statAreaEl = document.getElementById('statAreaName');
-      if (statAreaEl) statAreaEl.textContent = areaName;
 
       const tbody = document.getElementById('shiftTableBody');
       if (!tbody) return;
       tbody.innerHTML = '';
 
-      const staffStats = {};
       let totalSlots = 0;
 
       for (let d = 1; d <= mInfo.days; d++) {
@@ -1659,8 +1656,7 @@
               const nm = ((shiftData[mKey][k][d] || [])[s] || '').trim();
               if (!nm) return;
               list.push(`<div class="text-[11px] leading-snug mb-0.5 whitespace-nowrap"><span class="text-slate-400 mr-1">${AREAS[k]}:</span><span class="font-medium px-1.5 py-0.5 rounded border ${getStaffBadgeClass(nm.split(/[\/／]/)[0].trim())}">${nm}</span></div>`);
-              nm.split(/[\/／]/).map(p => p.trim()).filter(Boolean).forEach(p => {
-                staffStats[p] = (staffStats[p] || 0) + 1;
+              nm.split(/[\/／]/).map(p => p.trim()).filter(Boolean).forEach(() => {
                 totalSlots++;
               });
             });
@@ -1695,8 +1691,7 @@
 
             if (name) {
               const parts = name.split(/[\/／]/).map(p => p.trim()).filter(Boolean);
-              parts.forEach(p => {
-                staffStats[p] = (staffStats[p] || 0) + 1;
+              parts.forEach(() => {
                 totalSlots++;
               });
             }
@@ -1705,13 +1700,6 @@
 
         tbody.appendChild(tr);
       }
-
-      const statStaffEl = document.getElementById('statStaffCount');
-      if (statStaffEl) statStaffEl.textContent = `${Object.keys(staffStats).length}名`;
-      const statTotalEl = document.getElementById('statTotalSlots');
-      if (statTotalEl) statTotalEl.textContent = `${totalSlots}枠`;
-      const statDaysEl = document.getElementById('statDaysCount');
-      if (statDaysEl) statDaysEl.textContent = `${mInfo.days}日`;
 
       // 6項目の金額・件数サマリーを計算して反映
       const taxRate = Number(appSettings.taxRate) || 10;
