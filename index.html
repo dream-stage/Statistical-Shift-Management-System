@@ -244,6 +244,10 @@
           <i class="fa-solid fa-file-pdf"></i>
           <span>PDF出力</span>
         </button>
+        <button id="storageStatusBadge" type="button" title="クリックで保存状態の詳細を表示" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800 text-slate-300 flex items-center gap-1.5 whitespace-nowrap transition hover:bg-slate-700">
+          <i class="fa-solid fa-database"></i>
+          <span id="storageStatusText">保存確認中</span>
+        </button>
       </div>
     </div>
   </header>
@@ -463,10 +467,22 @@
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-500 mb-1">振込先口座</label>
+            <textarea id="setBankInfo" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
+          </div>
+        </div>
         <div class="pt-2 flex flex-wrap justify-between items-center gap-3">
-          <button id="resetJanBtn" type="button" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1.5">
-            <i class="fa-solid fa-rotate-left"></i> 2027年1月のシフトを初期データに戻す
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="exportBackupBtn" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1.5">
+              <i class="fa-solid fa-download"></i> 全データバックアップ保存(JSON)
+            </button>
+            <label for="importBackupInput" class="bg-slate-700 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-upload"></i> バックアップ復元
+            </label>
+            <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden">
+            <button id="resetJanBtn" type="button" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1.5">
+              <i class="fa-solid fa-rotate-left"></i> 2027年1月のシフトを初期データに戻す
+            </button>
+          </div>
           <button id="saveGeneralSettingsBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition">
             基本設定を保存
           </button>
@@ -571,6 +587,23 @@
   <script>
     const STORAGE_KEY = 'ds_pachinko_shift_system_v40';
     const SETTINGS_KEY = 'ds_pachinko_settings_v2';
+    const UI_STATE_KEY = 'ds_pachinko_ui_state_v2';
+    const WINDOW_NAME_PREFIX = 'DS_SHIFT_STATE_V2:';
+    const LEGACY_WINDOW_NAME_PREFIX = 'DS_SHIFT_BACKUP:';
+    const IDB_NAME = 'ds_pachinko_shift_db_v1';
+    const IDB_STORE = 'kv';
+
+    // 永続化・同期状態管理（TDZ防止のため初期化より前で宣言）
+    let dataSavedAt = 0;
+    let hasUserEdited = false;
+    let hasUnsyncedGasChanges = false;
+    let idbDbPromise = null;
+    const storageCapabilities = {
+      localStorage: false,
+      sessionStorage: false,
+      windowName: false,
+      indexedDB: false
+    };
 
     const AREAS = {
       nishi: '熊本市西区',
@@ -609,6 +642,232 @@
     const STAFF_FULL_NAMES = {
       '大塚': '大塚 衣子'
     };
+
+    // HTMLエスケープ用ヘルパー（XSS対策）
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // 請求書明細のデフォルト構成（参照順序エラー防止のため上部で定義）
+    const DEFAULT_INVOICE_DETAILS = [
+      { pref: '熊本', course: '熊本市西区・東区', unit: 1, amount: 190000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '熊本', course: '熊本市南区', unit: 1, amount: 190000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '熊本', course: '菊陽', unit: 1, amount: 210000, stores: 3, inputAmt: 12000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '鹿児島', course: '鹿児島', unit: 1, amount: 200000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '宮崎', course: '都城', unit: 1, amount: 160000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '大分', course: '大分南', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '大分', course: '大分東', unit: 1, amount: 0, stores: 3, inputAmt: 12000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '福岡', course: '小倉', unit: 1, amount: 0, stores: 3, inputAmt: 12000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '広島', course: '広島西区', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '岡山', course: '津山', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '岡山', course: '岡山中区・北区', unit: 1, amount: 0, stores: 4, inputAmt: 16000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '愛知', course: '津島・中川区', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
+      { pref: '埼玉', course: '久喜', unit: 1, amount: 0, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 }
+    ];
+
+    // GASテンプレートコード（スプレッドシート連携用・50,000文字上限回避の自動分割保存対応）
+    const GAS_TEMPLATE_CODE = `function doGet(e) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName('data') || ss.insertSheet('data');
+    var lastRow = sheet.getLastRow();
+    var raw = '';
+    if (lastRow > 0) {
+      var vals = sheet.getRange(1, 1, lastRow, 1).getValues();
+      for (var i = 0; i < vals.length; i++) {
+        raw += String(vals[i][0] || '');
+      }
+    }
+    var data = raw ? JSON.parse(raw) : { status: 'empty' };
+    var json = JSON.stringify(data);
+    if (e && e.parameter && e.parameter.callback) {
+      return ContentService.createTextOutput(e.parameter.callback + '(' + json + ')')
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return ContentService.createTextOutput(json)
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    var errJson = JSON.stringify({ status: 'error', message: String(err) });
+    if (e && e.parameter && e.parameter.callback) {
+      return ContentService.createTextOutput(e.parameter.callback + '(' + errJson + ')')
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return ContentService.createTextOutput(errJson)
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doPost(e) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName('data') || ss.insertSheet('data');
+    var body = (e && e.postData && e.postData.contents) ? e.postData.contents : '';
+    if (!body) {
+      return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'empty body' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    var parsed = JSON.parse(body); // JSON形式チェック
+    sheet.clearContents();
+    var chunkSize = 40000;
+    var rows = [];
+    for (var i = 0; i < body.length; i += chunkSize) {
+      rows.push([body.slice(i, i + chunkSize)]);
+    }
+    sheet.getRange(1, 1, rows.length, 1).setValues(rows);
+
+    // 人間が見やすい「シフト一覧」タブにも自動書き出し
+    if (parsed && parsed.shiftData) {
+      var listSheet = ss.getSheetByName('シフト一覧') || ss.insertSheet('シフト一覧');
+      var areaKeys = ['nishi', 'higashi', 'minami', 'mifune', 'kikuyo', 'miyakonojo', 'kagoshima', 'input'];
+      var areaNames = {
+        nishi: '熊本市西区',
+        higashi: '熊本市東区',
+        minami: '熊本市南区',
+        mifune: '熊本県御船',
+        kikuyo: '熊本県菊陽',
+        miyakonojo: '都城',
+        kagoshima: '鹿児島',
+        input: '入力'
+      };
+      var headerRow1 = ['年月', '日'];
+      var headerRow2 = ['', ''];
+      for (var ha = 0; ha < areaKeys.length; ha++) {
+        var aLabel = areaNames[areaKeys[ha]] || areaKeys[ha];
+        headerRow1.push(aLabel, '', '');
+        headerRow2.push('朝(11:00)', '昼(15:00)', '夜(19:00)');
+      }
+      var listRows = [headerRow1, headerRow2];
+      var mKeys = Object.keys(parsed.shiftData).sort();
+      for (var mi = 0; mi < mKeys.length; mi++) {
+        var mKey = mKeys[mi];
+        var mObj = parsed.shiftData[mKey] || {};
+        var daySet = {};
+        for (var ai = 0; ai < areaKeys.length; ai++) {
+          var aObj = mObj[areaKeys[ai]] || {};
+          var dKeys = Object.keys(aObj);
+          for (var di = 0; di < dKeys.length; di++) {
+            daySet[Number(dKeys[di])] = true;
+          }
+        }
+        var sortedDays = Object.keys(daySet).map(Number).sort(function(a, b) { return a - b; });
+        for (var sdi = 0; sdi < sortedDays.length; sdi++) {
+          var d = sortedDays[sdi];
+          var row = [mKey, d];
+          var hasAny = false;
+          for (var aj = 0; aj < areaKeys.length; aj++) {
+            var slots = (mObj[areaKeys[aj]] && mObj[areaKeys[aj]][d]) || ['', '', ''];
+            var morning = String(slots[0] || '').trim();
+            var noon = String(slots[1] || '').trim();
+            var night = String(slots[2] || '').trim();
+            if (morning || noon || night) hasAny = true;
+            row.push(morning, noon, night);
+          }
+          if (hasAny) {
+            listRows.push(row);
+          }
+        }
+      }
+      // 既存の値・書式・セル結合を完全にクリアしてから書き出し（ズレ防止）
+      listSheet.clear();
+      if (listRows.length > 0) {
+        var totalCols = headerRow1.length;
+        listSheet.getRange(1, 1, listRows.length, totalCols).setValues(listRows);
+        // 2段ヘッダーのセル結合と装飾
+        listSheet.getRange(1, 1, 2, 1).merge(); // 年月
+        listSheet.getRange(1, 2, 2, 1).merge(); // 日
+        for (var ma = 0; ma < areaKeys.length; ma++) {
+          listSheet.getRange(1, 3 + ma * 3, 1, 3).merge();
+        }
+        listSheet.getRange(1, 1, 2, totalCols)
+          .setFontWeight('bold')
+          .setBackground('#e2e8f0')
+          .setHorizontalAlignment('center')
+          .setVerticalAlignment('middle');
+        listSheet.getRange(1, 1, listRows.length, totalCols)
+          .setBorder(true, true, true, true, true, true, '#cbd5e1', SpreadsheetApp.BorderStyle.SOLID);
+
+        // アプリと同じスタッフ別カラーを「シフト一覧」に反映
+        var staffBgColors = {
+          '大塚': ['#eff6ff', '#1d4ed8'],
+          '佐川': ['#ecfdf5', '#047857'],
+          '糸原': ['#faf5ff', '#7e22ce'],
+          '渋谷': ['#fffbeb', '#b45309'],
+          '松野': ['#fff1f2', '#be123c'],
+          '松井': ['#ecfeff', '#0e7490'],
+          '三笘': ['#fff7ed', '#c2410c'],
+          '水上': ['#f0fdfa', '#0f766e'],
+          '秋山(美)': ['#fdf2f8', '#be185d'],
+          '秋山(恵)': ['#fdf4ff', '#a21caf'],
+          '下沖': ['#eef2ff', '#4338ca'],
+          '塩見': ['#f0f9ff', '#0369a1'],
+          '中瀬': ['#f7fee7', '#4d7c0f'],
+          '草留': ['#fffbeb', '#92400e'],
+          '山本': ['#f5f3ff', '#6d28d9'],
+          '尾﨑': ['#eff6ff', '#1e40af'],
+          '尾崎': ['#eff6ff', '#1e40af'],
+          '若林': ['#ecfdf5', '#065f46'],
+          '池田': ['#fff1f2', '#9f1239'],
+          '清水': ['#ecfeff', '#155e75'],
+          '内村': ['#eef2ff', '#3730a3'],
+          '榎本': ['#f0fdfa', '#115e59'],
+          '木村': ['#fffbeb', '#92400e'],
+          '松田': ['#fdf2f8', '#9d174d'],
+          '毛利': ['#f5f3ff', '#5b21b6'],
+          '多賀': ['#fff1f2', '#be123c']
+        };
+        if (listRows.length > 2) {
+          var dataRowCount = listRows.length - 2;
+          listSheet.getRange(3, 1, dataRowCount, totalCols)
+            .setHorizontalAlignment('center')
+            .setVerticalAlignment('middle');
+          var bgMatrix = [];
+          var fontMatrix = [];
+          for (var ri = 2; ri < listRows.length; ri++) {
+            var rData = listRows[ri];
+            var bgRow = ['#ffffff', '#ffffff'];
+            var fontRow = ['#334155', '#334155'];
+            for (var ci = 2; ci < totalCols; ci++) {
+              var cellVal = String(rData[ci] || '').trim();
+              var primaryName = cellVal ? cellVal.split(/[\\/／]/)[0].trim() : '';
+              var pair = staffBgColors[primaryName];
+              if (pair) {
+                bgRow.push(pair[0]);
+                fontRow.push(pair[1]);
+              } else {
+                bgRow.push('#ffffff');
+                fontRow.push('#334155');
+              }
+            }
+            bgMatrix.push(bgRow);
+            fontMatrix.push(fontRow);
+          }
+          listSheet.getRange(3, 1, dataRowCount, totalCols)
+            .setBackgrounds(bgMatrix)
+            .setFontColors(fontMatrix);
+        }
+
+        // 列幅を固定してズレを防止
+        listSheet.setColumnWidth(1, 80); // 年月
+        listSheet.setColumnWidth(2, 42); // 日
+        for (var cw = 3; cw <= totalCols; cw++) {
+          listSheet.setColumnWidth(cw, 85);
+        }
+        SpreadsheetApp.flush();
+      }
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', chunks: rows.length, length: body.length }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}`;
 
     // スタッフ別の控えめなバッジカラー生成
     const STAFF_COLORS = {
@@ -1010,13 +1269,312 @@
       return shifts;
     }
 
+    // ==================== 4重永続化・安全マージ基盤 ====================
+    function openIdb() {
+      if (idbDbPromise) return idbDbPromise;
+      idbDbPromise = new Promise((resolve) => {
+        try {
+          if (typeof indexedDB === 'undefined') return resolve(null);
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = (ev) => {
+            try {
+              const db = ev.target.result;
+              if (!db.objectStoreNames.contains(IDB_STORE)) {
+                db.createObjectStore(IDB_STORE);
+              }
+            } catch (e) {}
+          };
+          req.onsuccess = (ev) => resolve(ev.target.result || null);
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+      return idbDbPromise;
+    }
+
+    function idbGet(key) {
+      return openIdb().then((db) => {
+        if (!db) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(IDB_STORE, 'readonly');
+            const req = tx.objectStore(IDB_STORE).get(key);
+            req.onsuccess = () => resolve(req.result !== undefined ? req.result : null);
+            req.onerror = () => resolve(null);
+          } catch (e) {
+            resolve(null);
+          }
+        });
+      }).catch(() => null);
+    }
+
+    function idbPut(key, value) {
+      return openIdb().then((db) => {
+        if (!db) return false;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put(value, key);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          } catch (e) {
+            resolve(false);
+          }
+        });
+      }).catch(() => false);
+    }
+
+    function readWindowNameBundle() {
+      try {
+        if (typeof window.name !== 'string' || !window.name) return null;
+        if (window.name.startsWith(WINDOW_NAME_PREFIX)) {
+          const parsed = JSON.parse(window.name.slice(WINDOW_NAME_PREFIX.length));
+          if (parsed && typeof parsed === 'object') return parsed;
+        } else if (window.name.startsWith(LEGACY_WINDOW_NAME_PREFIX)) {
+          const parsed = JSON.parse(window.name.slice(LEGACY_WINDOW_NAME_PREFIX.length));
+          if (parsed && typeof parsed === 'object') {
+            return { savedAt: 1, userEdited: true, shiftData: parsed };
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function saveWindowNameBundle() {
+      try {
+        const bundle = {
+          savedAt: dataSavedAt || Date.now(),
+          userEdited: hasUserEdited,
+          shiftData: typeof shiftData !== 'undefined' ? shiftData : null,
+          appSettings: typeof appSettings !== 'undefined' ? appSettings : null,
+          uiState: getCurrentUiState()
+        };
+        window.name = WINDOW_NAME_PREFIX + JSON.stringify(bundle);
+        storageCapabilities.windowName = true;
+        return true;
+      } catch (e) {
+        storageCapabilities.windowName = false;
+        return false;
+      }
+    }
+
+    function extractShiftCandidate(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+      if (raw.__wrapped && raw.shiftData && typeof raw.shiftData === 'object') {
+        if (Object.keys(raw.shiftData).length === 0) return null;
+        return {
+          shiftData: raw.shiftData,
+          savedAt: Number(raw.savedAt) || 0,
+          userEdited: Boolean(raw.userEdited)
+        };
+      }
+      if (Object.keys(raw).length > 0) {
+        return { shiftData: raw, savedAt: 1, userEdited: true };
+      }
+      return null;
+    }
+
+    function countFilledShiftCells(sd) {
+      if (!sd || typeof sd !== 'object') return 0;
+      let count = 0;
+      Object.keys(sd).forEach((mKey) => {
+        const mObj = sd[mKey];
+        if (!mObj || typeof mObj !== 'object') return;
+        Object.keys(mObj).forEach((aKey) => {
+          const aObj = mObj[aKey];
+          if (!aObj || typeof aObj !== 'object') return;
+          Object.keys(aObj).forEach((dKey) => {
+            const slots = aObj[dKey];
+            if (Array.isArray(slots)) {
+              for (let s = 0; s < 3; s++) {
+                if (String(slots[s] || '').trim() !== '') count++;
+              }
+            }
+          });
+        });
+      });
+      return count;
+    }
+
+    function pickBestShiftCandidate(candidates) {
+      const valid = candidates.filter(Boolean);
+      if (valid.length === 0) return null;
+      valid.sort((a, b) => {
+        // タイムスタンプが明確に記録されている場合は新しい方を優先
+        if ((b.savedAt || 0) !== (a.savedAt || 0)) {
+          return (b.savedAt || 0) - (a.savedAt || 0);
+        }
+        // 同じ場合は入力セル数が多い方を優先
+        return countFilledShiftCells(b.shiftData) - countFilledShiftCells(a.shiftData);
+      });
+      return valid[0];
+    }
+
+    // セル単位の安全マージ（1/1〜1/5だけの古いデータで1/6以降を上書き消去しない）
+    function mergeShiftDataSafely(localSd, remoteSd, preferRemote = true) {
+      const result = {};
+      const allMonths = new Set([
+        ...Object.keys(localSd || {}),
+        ...Object.keys(remoteSd || {})
+      ]);
+      allMonths.forEach((mKey) => {
+        const lMonth = (localSd && localSd[mKey]) || null;
+        const rMonth = (remoteSd && remoteSd[mKey]) || null;
+        result[mKey] = {};
+        const allAreas = new Set([
+          ...Object.keys(AREAS),
+          ...Object.keys(lMonth || {}),
+          ...Object.keys(rMonth || {})
+        ]);
+        allAreas.forEach((aKey) => {
+          const lArea = (lMonth && lMonth[aKey]) || {};
+          const rArea = (rMonth && rMonth[aKey]) || {};
+          result[mKey][aKey] = {};
+          const daySet = new Set([
+            ...Object.keys(lArea).map(Number),
+            ...Object.keys(rArea).map(Number)
+          ]);
+          const mInfo = MONTHS[mKey];
+          const maxDays = mInfo ? mInfo.days : Math.max(31, ...Array.from(daySet).filter(Boolean), 0);
+          for (let d = 1; d <= maxDays; d++) {
+            const lSlots = Array.isArray(lArea[d]) ? lArea[d] : ['', '', ''];
+            const rSlots = Array.isArray(rArea[d]) ? rArea[d] : ['', '', ''];
+            const mergedSlots = ['', '', ''];
+            for (let s = 0; s < 3; s++) {
+              const lv = String(lSlots[s] || '').trim();
+              const rv = String(rSlots[s] || '').trim();
+              if (!hasUserEdited && rMonth && preferRemote) {
+                // ローカル未編集の初期状態なら、リモートに値があるセルを優先しつつ欠損を保護
+                mergedSlots[s] = rv !== '' ? rv : lv;
+              } else if (preferRemote) {
+                // リモート優先だが、リモート側が空欄でローカル側に入力済みのセル（1/6以降など）は消さない
+                mergedSlots[s] = rv !== '' ? rv : lv;
+              } else {
+                // ローカル優先で、ローカルが空欄のセルのみリモートから補完
+                mergedSlots[s] = lv !== '' ? lv : rv;
+              }
+            }
+            result[mKey][aKey][d] = mergedSlots;
+          }
+        });
+      });
+      return result;
+    }
+
+    function getCurrentUiState() {
+      const mEl = document.getElementById('monthSelect');
+      const aEl = document.getElementById('areaSelect');
+      return {
+        month: mEl ? mEl.value : '',
+        area: aEl ? aEl.value : 'all'
+      };
+    }
+
+    function saveUiState() {
+      const ui = getCurrentUiState();
+      if (!ui.month) return;
+      const str = JSON.stringify(ui);
+      try { localStorage.setItem(UI_STATE_KEY, str); } catch (e) {}
+      try { sessionStorage.setItem(UI_STATE_KEY, str); } catch (e) {}
+      try { idbPut(UI_STATE_KEY, ui); } catch (e) {}
+    }
+
+    function loadUiState() {
+      try {
+        const s = localStorage.getItem(UI_STATE_KEY);
+        if (s) return JSON.parse(s);
+      } catch (e) {}
+      try {
+        const s = sessionStorage.getItem(UI_STATE_KEY);
+        if (s) return JSON.parse(s);
+      } catch (e) {}
+      const bundle = readWindowNameBundle();
+      if (bundle && bundle.uiState) return bundle.uiState;
+      return null;
+    }
+
+    function probeStorageCapabilities() {
+      try {
+        const testKey = '__ds_probe__';
+        localStorage.setItem(testKey, '1');
+        localStorage.removeItem(testKey);
+        storageCapabilities.localStorage = true;
+      } catch (e) {
+        storageCapabilities.localStorage = false;
+      }
+      try {
+        const testKey = '__ds_probe__';
+        sessionStorage.setItem(testKey, '1');
+        sessionStorage.removeItem(testKey);
+        storageCapabilities.sessionStorage = true;
+      } catch (e) {
+        storageCapabilities.sessionStorage = false;
+      }
+      try {
+        storageCapabilities.windowName = typeof window.name === 'string';
+      } catch (e) {
+        storageCapabilities.windowName = false;
+      }
+      openIdb().then((db) => {
+        storageCapabilities.indexedDB = Boolean(db);
+        updateStorageBadge();
+      });
+    }
+
+    function updateStorageBadge() {
+      const badge = document.getElementById('storageStatusBadge');
+      const textEl = document.getElementById('storageStatusText');
+      if (!badge || !textEl) return;
+      const hasPersistentLocal = storageCapabilities.localStorage || storageCapabilities.indexedDB;
+      const hasGas = typeof appSettings !== 'undefined' && Boolean((appSettings.gasUrl || '').trim());
+      const timeLabel = dataSavedAt > 1 ? new Date(dataSavedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+
+      badge.className = 'text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 whitespace-nowrap transition';
+      if (hasPersistentLocal && hasGas) {
+        badge.classList.add('bg-emerald-900/60', 'border-emerald-500/60', 'text-emerald-200', 'hover:bg-emerald-900');
+        textEl.textContent = timeLabel ? `ローカル+GAS保存 (${timeLabel})` : 'ローカル+GAS保存';
+      } else if (hasPersistentLocal) {
+        badge.classList.add('bg-sky-900/60', 'border-sky-500/60', 'text-sky-200', 'hover:bg-sky-900');
+        textEl.textContent = timeLabel ? `ブラウザ保存OK (${timeLabel})` : 'ブラウザ保存OK';
+      } else if (hasGas) {
+        badge.classList.add('bg-indigo-900/60', 'border-indigo-500/60', 'text-indigo-200', 'hover:bg-indigo-900');
+        textEl.textContent = 'GAS連携保存';
+      } else {
+        badge.classList.add('bg-amber-900/60', 'border-amber-500/70', 'text-amber-200', 'hover:bg-amber-900');
+        textEl.textContent = '一時環境(GAS/JSON推奨)';
+      }
+    }
+
     // 状態管理
+    probeStorageCapabilities();
     let shiftData = loadData();
     const monthSelect = document.getElementById('monthSelect');
     const areaSelect = document.getElementById('areaSelect');
 
+    // 当月のキー（YYYY-MM）を取得
+    function getCurrentMonthKey() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+
     // shiftDataに保存済みの追加月をMONTHSおよびプルダウンに復元
     function syncMonthsFromData() {
+      const currentMonthKey = getCurrentMonthKey();
+      if (!MONTHS[currentMonthKey]) {
+        const [cy, cm] = currentMonthKey.split('-').map(Number);
+        MONTHS[currentMonthKey] = { year: cy, month: cm, days: new Date(cy, cm, 0).getDate(), holidays: [] };
+      }
+      if (!shiftData[currentMonthKey]) {
+        shiftData[currentMonthKey] = {};
+        const dCount = MONTHS[currentMonthKey].days;
+        Object.keys(AREAS).forEach(aKey => {
+          shiftData[currentMonthKey][aKey] = {};
+          for (let d = 1; d <= dCount; d++) {
+            shiftData[currentMonthKey][aKey][d] = ['', '', ''];
+          }
+        });
+      }
       Object.keys(shiftData).forEach(mKey => {
         if (!MONTHS[mKey]) {
           const [y, m] = mKey.split('-').map(Number);
@@ -1038,8 +1596,8 @@
       });
       if (sortedKeys.includes(currentVal)) {
         monthSelect.value = currentVal;
-      } else if (sortedKeys.includes('2026-12')) {
-        monthSelect.value = '2026-12';
+      } else if (sortedKeys.includes(currentMonthKey)) {
+        monthSelect.value = currentMonthKey;
       } else if (sortedKeys.length > 0) {
         monthSelect.value = sortedKeys[sortedKeys.length - 1];
       }
@@ -1075,6 +1633,7 @@
       saveData();
       syncMonthsFromData();
       monthSelect.value = nextKey;
+      saveUiState();
       render();
       renderPersonalTab();
       renderPayslipTab();
@@ -1085,20 +1644,40 @@
     syncMonthsFromData();
 
     function loadData() {
+      const candidates = [];
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) return JSON.parse(saved);
+        if (saved) candidates.push(extractShiftCandidate(JSON.parse(saved)));
       } catch (e) {
-        console.error('Failed to load from localStorage:', e);
+        console.warn('localStorage読込スキップ:', e);
       }
       try {
-        if (typeof window.name === 'string' && window.name.startsWith('DS_SHIFT_BACKUP:')) {
-          const backup = window.name.slice('DS_SHIFT_BACKUP:'.length);
-          if (backup) return JSON.parse(backup);
+        const savedSess = sessionStorage.getItem(STORAGE_KEY);
+        if (savedSess) candidates.push(extractShiftCandidate(JSON.parse(savedSess)));
+      } catch (e) {
+        console.warn('sessionStorage読込スキップ:', e);
+      }
+      try {
+        const bundle = readWindowNameBundle();
+        if (bundle && bundle.shiftData) {
+          candidates.push({
+            shiftData: bundle.shiftData,
+            savedAt: Number(bundle.savedAt) || 1,
+            userEdited: bundle.userEdited !== false
+          });
         }
       } catch (e) {
-        console.error('Failed to load from window.name backup:', e);
+        console.warn('window.name読込スキップ:', e);
       }
+
+      const best = pickBestShiftCandidate(candidates);
+      if (best && best.shiftData) {
+        dataSavedAt = best.savedAt || 1;
+        hasUserEdited = Boolean(best.userEdited);
+        return best.shiftData;
+      }
+      dataSavedAt = 0;
+      hasUserEdited = false;
       return createInitialShifts();
     }
 
@@ -1155,17 +1734,26 @@
 
     let appSettings = loadSettings();
     function loadSettings() {
+      const mergeDef = (parsed) => {
+        const def = createDefaultSettings();
+        return Object.assign(def, parsed, {
+          courseBills: Object.assign({}, def.courseBills, parsed.courseBills || {}),
+          areaRates: Object.assign({}, def.areaRates, parsed.areaRates || {}),
+          areaStores: Object.assign({}, def.areaStores, parsed.areaStores || {}),
+          staffRates: Object.assign({}, def.staffRates, parsed.staffRates || {})
+        });
+      };
       try {
         const s = localStorage.getItem(SETTINGS_KEY);
-        if (s) {
-          const parsed = JSON.parse(s);
-          const def = createDefaultSettings();
-          return Object.assign(def, parsed, {
-            courseBills: Object.assign({}, def.courseBills, parsed.courseBills || {}),
-            areaRates: Object.assign({}, def.areaRates, parsed.areaRates || {}),
-            areaStores: Object.assign({}, def.areaStores, parsed.areaStores || {})
-          });
-        }
+        if (s) return mergeDef(JSON.parse(s));
+      } catch (e) {}
+      try {
+        const s = sessionStorage.getItem(SETTINGS_KEY);
+        if (s) return mergeDef(JSON.parse(s));
+      } catch (e) {}
+      try {
+        const bundle = readWindowNameBundle();
+        if (bundle && bundle.appSettings) return mergeDef(bundle.appSettings);
       } catch (e) {}
       return createDefaultSettings();
     }
@@ -1178,14 +1766,23 @@
     function getAreaRate(aKey) {
       if (!appSettings.areaRates) appSettings.areaRates = createDefaultSettings().areaRates;
       if (!appSettings.areaRates[aKey]) {
-        appSettings.areaRates[aKey] = { pay: 1000, bill: 0 };
+        const def = createDefaultSettings().areaRates[aKey] || { pay: 0, bill: 0 };
+        appSettings.areaRates[aKey] = { pay: def.pay, bill: def.bill };
       }
       return appSettings.areaRates[aKey];
     }
-    function saveSettings() {
-      try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
-      } catch (e) {}
+
+    function saveSettings(triggerAutoSync = true) {
+      const serialized = JSON.stringify(appSettings);
+      try { localStorage.setItem(SETTINGS_KEY, serialized); } catch (e) {}
+      try { sessionStorage.setItem(SETTINGS_KEY, serialized); } catch (e) {}
+      try { saveWindowNameBundle(); } catch (e) {}
+      try { idbPut(SETTINGS_KEY, appSettings); } catch (e) {}
+      updateStorageBadge();
+      if (triggerAutoSync) {
+        hasUnsyncedGasChanges = true;
+        scheduleAutoPush();
+      }
     }
 
     function getStaffRate(name) {
@@ -1195,11 +1792,12 @@
       return appSettings.staffRates[name];
     }
 
-    // 全7エリアを横断した月間スタッフ一覧と集計
+    // 全8エリアを横断した月間スタッフ一覧と集計
     function getAllAreasMonthlyStats(mKey) {
       const mInfo = MONTHS[mKey];
       const staffMap = {};
       const areaStats = {};
+      if (!mInfo) return { staffMap, areaStats };
 
       Object.keys(AREAS).forEach(aKey => {
         areaStats[aKey] = { morning: 0, noon: 0, night: 0, total: 0 };
@@ -1208,13 +1806,13 @@
           const dayS = aShifts[d] || ['', '', ''];
           for (let s = 0; s < 3; s++) {
             const raw = (dayS[s] || '').trim();
-            if (!raw) continue;
+            if (!raw || raw === '0') continue;
             if (s === 0) areaStats[aKey].morning++;
             if (s === 1) areaStats[aKey].noon++;
             if (s === 2) areaStats[aKey].night++;
             areaStats[aKey].total++;
 
-            const parts = raw.split(/[\/／]/).map(p => p.trim()).filter(Boolean);
+            const parts = raw.split(/[\/／]/).map(p => p.trim()).filter(p => p && p !== '0');
             parts.forEach(p => {
               if (!staffMap[p]) {
                 staffMap[p] = { morning: 0, noon: 0, night: 0, total: 0, byArea: {} };
@@ -1254,24 +1852,152 @@
     let autoPushTimer = null;
     function scheduleAutoPush() {
       if (!appSettings || !(appSettings.gasUrl || '').trim()) return;
+      if (!hasUserEdited) return;
       if (autoPushTimer) clearTimeout(autoPushTimer);
+      // 連続入力中の競合を防ぎつつ、更新前に送信完了しやすい1.5秒後に自動送信
       autoPushTimer = setTimeout(() => {
+        autoPushTimer = null;
         pushToSheet(true);
       }, 1500);
     }
 
-    function saveData() {
-      try {
-        const serialized = JSON.stringify(shiftData);
-        localStorage.setItem(STORAGE_KEY, serialized);
-        try {
-          window.name = 'DS_SHIFT_BACKUP:' + serialized;
-        } catch (wnErr) {}
-        scheduleAutoPush();
-      } catch (e) {
-        console.error('Failed to save to localStorage:', e);
-        showToast('ブラウザへの保存に失敗しました。ヘッダーの「送信」でバックアップしてください');
+    function saveData(options = {}) {
+      const { skipAutoPush = false, markEdited = true } = options;
+      if (!shiftData || typeof shiftData !== 'object' || Object.keys(shiftData).length === 0) {
+        console.warn('空データでの上書き保存を防止しました');
+        return;
       }
+
+      const now = Date.now();
+      dataSavedAt = Math.max(now, dataSavedAt + 1);
+      if (markEdited) {
+        hasUserEdited = true;
+        hasUnsyncedGasChanges = true;
+      }
+
+      const wrapped = {
+        __wrapped: true,
+        savedAt: dataSavedAt,
+        userEdited: hasUserEdited,
+        shiftData
+      };
+      const serialized = JSON.stringify(wrapped);
+
+      let savedLocal = false;
+      let savedSession = false;
+      let savedWindowName = false;
+
+      // 4重保存をそれぞれ独立して実行（1つの失敗で他が止まらないようにする）
+      try {
+        localStorage.setItem(STORAGE_KEY, serialized);
+        savedLocal = true;
+      } catch (e) {
+        console.warn('localStorage保存失敗:', e);
+      }
+      try {
+        sessionStorage.setItem(STORAGE_KEY, serialized);
+        savedSession = true;
+      } catch (e) {
+        console.warn('sessionStorage保存失敗:', e);
+      }
+      try {
+        savedWindowName = saveWindowNameBundle();
+      } catch (e) {
+        console.warn('window.name保存失敗:', e);
+      }
+      try {
+        idbPut(STORAGE_KEY, wrapped).then((ok) => {
+          if (ok) storageCapabilities.indexedDB = true;
+          updateStorageBadge();
+        });
+      } catch (e) {}
+
+      storageCapabilities.localStorage = savedLocal;
+      storageCapabilities.sessionStorage = savedSession;
+      storageCapabilities.windowName = savedWindowName;
+      updateStorageBadge();
+
+      if (!savedLocal && !savedSession && !savedWindowName && !storageCapabilities.indexedDB) {
+        showToast('ブラウザへの保存が制限されています。「GAS設定」またはJSONバックアップをご利用ください');
+      }
+
+      if (!skipAutoPush && hasUserEdited) {
+        scheduleAutoPush();
+      }
+    }
+
+    // 全データをJSONファイルとしてダウンロード保存
+    function exportBackupJson() {
+      try {
+        const backupObj = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          shiftData,
+          appSettings
+        };
+        const blob = new Blob([JSON.stringify(backupObj, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `shift_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('全データのバックアップJSONを保存しました');
+      } catch (e) {
+        console.error('Backup export error:', e);
+        showToast('バックアップの保存に失敗しました');
+      }
+    }
+
+    // JSONバックアップファイルから全データを復元
+    function importBackupJson(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(String(ev.target.result || ''));
+          if (!parsed || typeof parsed !== 'object' || (!parsed.shiftData && !parsed.appSettings)) {
+            showToast('有効なバックアップJSONではありません');
+            return;
+          }
+          if (parsed.shiftData && typeof parsed.shiftData === 'object' && !Array.isArray(parsed.shiftData) && Object.keys(parsed.shiftData).length > 0) {
+            shiftData = parsed.shiftData;
+            saveData();
+            syncMonthsFromData();
+          }
+          if (parsed.appSettings && typeof parsed.appSettings === 'object' && !Array.isArray(parsed.appSettings)) {
+            const def = createDefaultSettings();
+            appSettings = Object.assign(def, parsed.appSettings, {
+              courseBills: Object.assign({}, def.courseBills, parsed.appSettings.courseBills || {}),
+              areaRates: Object.assign({}, def.areaRates, parsed.appSettings.areaRates || {}),
+              areaStores: Object.assign({}, def.areaStores, parsed.appSettings.areaStores || {}),
+              staffRates: Object.assign({}, def.staffRates, parsed.appSettings.staffRates || {})
+            });
+            saveSettings(false);
+          }
+          syncInvoiceHeaderInputs();
+          render();
+          renderPersonalTab();
+          renderPayslipTab();
+          renderInvoiceTab();
+          renderSettingsTab();
+          showToast('バックアップから全データを復元しました');
+        } catch (err) {
+          console.error('Backup import error:', err);
+          showToast('バックアップファイルの読み込みに失敗しました');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    // 請求書タブの入力欄をappSettingsと同期
+    function syncInvoiceHeaderInputs() {
+      const clientEl = document.getElementById('invoiceClientInput');
+      if (clientEl) clientEl.value = appSettings.clientName || '';
+      const dueEl = document.getElementById('invoiceDueInput');
+      if (dueEl) dueEl.value = appSettings.dueDate || '';
     }
 
     // CSV出力（Excelで文字化けしないUTF-8 BOM付き）
@@ -1368,16 +2094,23 @@
       const allNames = Object.keys(staffMap).sort();
       const prevVal = select.value;
       select.innerHTML = '';
-      allNames.forEach(name => {
+      if (allNames.length === 0) {
         const opt = document.createElement('option');
-        opt.value = name;
-        opt.textContent = name;
+        opt.value = '';
+        opt.textContent = '（対象データなし）';
         select.appendChild(opt);
-      });
-      if (allNames.includes(prevVal)) {
-        select.value = prevVal;
-      } else if (allNames.includes('大塚')) {
-        select.value = '大塚';
+      } else {
+        allNames.forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          select.appendChild(opt);
+        });
+        if (allNames.includes(prevVal)) {
+          select.value = prevVal;
+        } else if (allNames.includes('大塚')) {
+          select.value = '大塚';
+        }
       }
 
       const targetName = select.value || '';
@@ -1400,18 +2133,20 @@
 
         // 朝(0: 11:00)・昼(1: 15:00)・夜(2: 19:00) それぞれに該当するエリアを収集
         const slots = [[], [], []];
-        Object.keys(AREAS).forEach(aKey => {
-          const dayS = (shiftData[mKey][aKey] && shiftData[mKey][aKey][d]) || ['', '', ''];
-          for (let s = 0; s < 3; s++) {
-            const raw = (dayS[s] || '').trim();
-            if (!raw) continue;
-            // 半角「/」・全角「／」の両方で分割し、兼務表記は各人1コマとして表示・カウント
-            const parts = raw.split(/[\/／]/).map(p => p.trim()).filter(Boolean);
-            if (parts.includes(targetName)) {
-              slots[s].push(aKey);
+        if (targetName) {
+          Object.keys(AREAS).forEach(aKey => {
+            const dayS = (shiftData[mKey] && shiftData[mKey][aKey] && shiftData[mKey][aKey][d]) || ['', '', ''];
+            for (let s = 0; s < 3; s++) {
+              const raw = (dayS[s] || '').trim();
+              if (!raw || raw === '0') continue;
+              // 半角「/」・全角「／」の両方で分割し、兼務表記は各人1コマとして表示・カウント
+              const parts = raw.split(/[\/／]/).map(p => p.trim()).filter(p => p && p !== '0');
+              if (parts.includes(targetName)) {
+                slots[s].push(aKey);
+              }
             }
-          }
-        });
+          });
+        }
 
         // 各時間帯のエリアをコース別（行配列）にグループ化
         const slotCourses = [
@@ -1466,6 +2201,87 @@
       }
     }
 
+    // 6項目の金額・件数サマリーを計算して反映（セル編集時にも単体で高速更新可能）
+    function updateShiftSummary() {
+      const mKey = monthSelect.value;
+      const aKey = areaSelect.value;
+      const mInfo = MONTHS[mKey];
+      if (!mInfo) return;
+      const isAll = aKey === 'all';
+
+      const taxRate = Number(appSettings.taxRate) || 10;
+      const cb = appSettings.courseBills || createDefaultSettings().courseBills;
+      const inputUnitPrice = (cb.input !== undefined && cb.input !== null && cb.input !== '') ? (Number(cb.input) || 0) : 4000;
+      const totalInputStores = DEFAULT_INVOICE_DETAILS.reduce((acc, r) => acc + getAreaStores(r.course, r.stores), 0);
+
+      // 表示中エリアの請求金額(税込)を請求書と同じ端数処理（税抜合計＋消費税切捨て）で計算
+      let exTax = 0;
+      if (isAll) {
+        const courseSum =
+          (Number(cb.nishiHigashi) || 0) +
+          (Number(cb.minamiMifune) || 0) +
+          (Number(cb.kikuyo) || 0) +
+          (Number(cb.kagoshima) || 0) +
+          (Number(cb.miyakonojo) || 0);
+        exTax = courseSum + inputUnitPrice * totalInputStores;
+      } else {
+        if (aKey === 'nishi' || aKey === 'higashi') exTax = (Number(cb.nishiHigashi) || 0) / 2;
+        else if (aKey === 'minami' || aKey === 'mifune') exTax = (Number(cb.minamiMifune) || 0) / 2;
+        else if (aKey === 'kikuyo') exTax = Number(cb.kikuyo) || 0;
+        else if (aKey === 'kagoshima') exTax = Number(cb.kagoshima) || 0;
+        else if (aKey === 'miyakonojo') exTax = Number(cb.miyakonojo) || 0;
+        else if (aKey === 'input') exTax = inputUnitPrice * totalInputStores;
+      }
+      const billTax = Math.floor(exTax * taxRate / 100);
+      const billTotal = Math.round(exTax) + billTax;
+
+      // 表示中エリアの件数・支払報酬合計(税込)・支払経費合計(税込)を計算
+      let totalSlots = 0;
+      let payRewardTotal = 0;
+      let payExpenseTotal = 0;
+      const targetAreas = isAll ? Object.keys(AREAS) : [aKey];
+      targetAreas.forEach(k => {
+        const unitPay = Number(getAreaRate(k).pay) || 0;
+        const aShifts = (shiftData[mKey] && shiftData[mKey][k]) || {};
+        for (let d = 1; d <= mInfo.days; d++) {
+          const dayS = aShifts[d] || ['', '', ''];
+          for (let s = 0; s < 3; s++) {
+            const raw = (dayS[s] || '').trim();
+            if (!raw || raw === '0') continue;
+            const parts = raw.split(/[\/／]/).map(p => p.trim()).filter(p => p && p !== '0');
+            parts.forEach(p => {
+              totalSlots++;
+              payRewardTotal += unitPay;
+              // 大塚さんの移動経費ルール（指定エリア×150、菊陽×300）を反映
+              if (p === '大塚') {
+                if (k === 'nishi' || k === 'higashi' || k === 'minami' || k === 'mifune') payExpenseTotal += 150;
+                else if (k === 'kikuyo') payExpenseTotal += 300;
+              }
+            });
+          }
+        }
+      });
+
+      const payGrandTotal = payRewardTotal + payExpenseTotal;
+      const grossProfit = billTotal - payGrandTotal;
+
+      const elVis = document.getElementById('statVisibleCount');
+      if (elVis) elVis.textContent = `${totalSlots}件`;
+      const elBillTot = document.getElementById('statBillTotal');
+      if (elBillTot) elBillTot.textContent = `¥${billTotal.toLocaleString('ja-JP')}`;
+      const elPayRew = document.getElementById('statPayRewardTotal');
+      if (elPayRew) elPayRew.textContent = `¥${payRewardTotal.toLocaleString('ja-JP')}`;
+      const elPayGrand = document.getElementById('statPayGrandTotal');
+      if (elPayGrand) elPayGrand.textContent = `¥${payGrandTotal.toLocaleString('ja-JP')}`;
+      const elPayExp = document.getElementById('statPayExpenseTotal');
+      if (elPayExp) elPayExp.textContent = `¥${payExpenseTotal.toLocaleString('ja-JP')}`;
+      const elGrossProfit = document.getElementById('statGrossProfit');
+      if (elGrossProfit) {
+        elGrossProfit.textContent = `¥${grossProfit.toLocaleString('ja-JP')}`;
+        elGrossProfit.className = `text-base sm:text-lg font-bold mt-0.5 ${grossProfit < 0 ? 'text-rose-600' : 'text-sky-600'}`;
+      }
+    }
+
     // 描画メイン処理
     function render() {
       const mKey = monthSelect.value;
@@ -1487,8 +2303,6 @@
       const tbody = document.getElementById('shiftTableBody');
       if (!tbody) return;
       tbody.innerHTML = '';
-
-      let totalSlots = 0;
 
       for (let d = 1; d <= mInfo.days; d++) {
         const dateObj = new Date(mInfo.year, mInfo.month - 1, d);
@@ -1524,12 +2338,9 @@
             const list = [];
             Object.keys(AREAS).forEach(k => {
               const nm = ((shiftData[mKey][k] && shiftData[mKey][k][d] ? shiftData[mKey][k][d][s] : '') || '').trim();
-              if (!nm) return;
+              if (!nm || nm === '0') return;
               const primaryName = nm.split(/[\/／]/)[0].trim();
-              list.push(`<div class="text-[11px] leading-snug mb-0.5 whitespace-nowrap"><span class="text-slate-400 mr-1">${AREAS[k]}:</span><span class="font-medium px-1.5 py-0.5 rounded border ${getStaffBadgeClass(primaryName)}">${nm}</span></div>`);
-              nm.split(/[\/／]/).map(p => p.trim()).filter(Boolean).forEach(() => {
-                totalSlots++;
-              });
+              list.push(`<div class="text-[11px] leading-snug mb-0.5 whitespace-nowrap"><span class="text-slate-400 mr-1">${escapeHtml(AREAS[k])}:</span><span class="font-medium px-1.5 py-0.5 rounded border ${getStaffBadgeClass(primaryName)}">${escapeHtml(nm)}</span></div>`);
             });
             td.innerHTML = list.length > 0 ? list.join('') : '&nbsp;';
             tr.appendChild(td);
@@ -1537,6 +2348,7 @@
         } else {
           // 朝・昼・夜（個別エリア編集可能）
           const dayShifts = areaShifts[d] || ['', '', ''];
+          const baseInputClass = 'w-full text-center text-xs sm:text-sm font-medium rounded-lg border px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-400 transition';
           for (let s = 0; s < 3; s++) {
             const name = (dayShifts[s] || '').trim();
             const td = document.createElement('td');
@@ -1545,125 +2357,53 @@
             const input = document.createElement('input');
             input.type = 'text';
             input.value = name;
-            input.className = `w-full text-center text-xs sm:text-sm font-medium rounded-lg border px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-400 transition ${name ? getStaffBadgeClass(name.split(/[\/／]/)[0].trim()) : 'bg-transparent border-transparent hover:border-slate-300'}`;
-            input.addEventListener('change', (e) => {
-              const val = e.target.value.trim();
+            const applyInputStyle = (val) => {
+              const primary = val ? val.split(/[\/／]/)[0].trim() : '';
+              input.className = `${baseInputClass} ${val && val !== '0' ? getStaffBadgeClass(primary) : 'bg-transparent border-transparent hover:border-slate-300'}`;
+            };
+            applyInputStyle(name);
+
+            const commitCellValue = (rawVal, normalizeInput = false, notifyToast = false) => {
+              const val = String(rawVal || '').trim();
+              if (normalizeInput) input.value = val;
               if (!shiftData[mKey][aKey][d]) shiftData[mKey][aKey][d] = ['', '', ''];
+              const prev = String(shiftData[mKey][aKey][d][s] || '').trim();
               shiftData[mKey][aKey][d][s] = val;
-              saveData();
-              render();
-              renderPersonalTab();
-              renderPayslipTab();
-              renderInvoiceTab();
-              showToast('シフトを更新しました');
+              applyInputStyle(val);
+              if (val !== prev || notifyToast) {
+                saveData();
+                updateShiftSummary();
+              }
+              if (notifyToast) showToast('シフトを更新しました');
+            };
+
+            input.dataset.shiftMonth = mKey;
+            input.dataset.shiftArea = aKey;
+            input.dataset.shiftDay = String(d);
+            input.dataset.shiftSlot = String(s);
+
+            input.addEventListener('input', (e) => {
+              commitCellValue(e.target.value, false, false);
+            });
+            input.addEventListener('compositionend', (e) => {
+              commitCellValue(e.target.value, false, false);
+            });
+            input.addEventListener('blur', (e) => {
+              commitCellValue(e.target.value, true, false);
+            });
+            input.addEventListener('change', (e) => {
+              commitCellValue(e.target.value, true, true);
             });
             td.appendChild(input);
             tr.appendChild(td);
-
-            if (name) {
-              const parts = name.split(/[\/／]/).map(p => p.trim()).filter(Boolean);
-              parts.forEach(() => {
-                totalSlots++;
-              });
-            }
           }
         }
 
         tbody.appendChild(tr);
       }
 
-      // 6項目の金額・件数サマリーを計算して反映
-      const taxRate = Number(appSettings.taxRate) || 10;
-      const taxMul = 1 + (taxRate / 100);
-      const cb = appSettings.courseBills || createDefaultSettings().courseBills;
-
-      // 表示中エリアの請求金額(税込)を計算
-      let billTotal = 0;
-      const inputUnitPrice = (cb.input !== undefined && cb.input !== null && cb.input !== '') ? (Number(cb.input) || 0) : 4000;
-      const totalInputStores = DEFAULT_INVOICE_DETAILS.reduce((acc, r) => acc + getAreaStores(r.course, r.stores), 0);
-      if (isAll) {
-        const courseSum =
-          (Number(cb.nishiHigashi) || 0) +
-          (Number(cb.minamiMifune) || 0) +
-          (Number(cb.kikuyo) || 0) +
-          (Number(cb.kagoshima) || 0) +
-          (Number(cb.miyakonojo) || 0);
-        const inputBillSum = inputUnitPrice * totalInputStores;
-        billTotal = Math.round((courseSum + inputBillSum) * taxMul);
-      } else {
-        let exTax = 0;
-        if (aKey === 'nishi' || aKey === 'higashi') exTax = (Number(cb.nishiHigashi) || 0) / 2;
-        else if (aKey === 'minami' || aKey === 'mifune') exTax = (Number(cb.minamiMifune) || 0) / 2;
-        else if (aKey === 'kikuyo') exTax = Number(cb.kikuyo) || 0;
-        else if (aKey === 'kagoshima') exTax = Number(cb.kagoshima) || 0;
-        else if (aKey === 'miyakonojo') exTax = Number(cb.miyakonojo) || 0;
-        else if (aKey === 'input') {
-          exTax = inputUnitPrice * totalInputStores;
-        }
-        billTotal = Math.round(exTax * taxMul);
-      }
-
-      // 表示中エリアの支払報酬合計(税込)と支払経費合計(税込)を計算
-      let payRewardTotal = 0;
-      let payExpenseTotal = 0;
-      const targetAreas = isAll ? Object.keys(AREAS) : [aKey];
-      targetAreas.forEach(k => {
-        const unitPay = Number(getAreaRate(k).pay) || 0;
-        const aShifts = (shiftData[mKey] && shiftData[mKey][k]) || {};
-        for (let d = 1; d <= mInfo.days; d++) {
-          const dayS = aShifts[d] || ['', '', ''];
-          for (let s = 0; s < 3; s++) {
-            const raw = (dayS[s] || '').trim();
-            if (!raw || raw === '0') continue;
-            const parts = raw.split(/[\/／]/).map(p => p.trim()).filter(Boolean);
-            parts.forEach(p => {
-              payRewardTotal += unitPay;
-              // 大塚さんの移動経費ルール（指定エリア×150、菊陽×300）を反映
-              if (p === '大塚') {
-                if (k === 'nishi' || k === 'higashi' || k === 'minami' || k === 'mifune') payExpenseTotal += 150;
-                else if (k === 'kikuyo') payExpenseTotal += 300;
-              }
-            });
-          }
-        }
-      });
-
-      const billAvg = totalSlots > 0 ? Math.round(billTotal / totalSlots) : 0;
-      const payGrandTotal = payRewardTotal + payExpenseTotal;
-      const grossProfit = billTotal - payGrandTotal;
-
-      const elVis = document.getElementById('statVisibleCount');
-      if (elVis) elVis.textContent = `${totalSlots}件`;
-      const elBillTot = document.getElementById('statBillTotal');
-      if (elBillTot) elBillTot.textContent = `¥${billTotal.toLocaleString('ja-JP')}`;
-      const elPayRew = document.getElementById('statPayRewardTotal');
-      if (elPayRew) elPayRew.textContent = `¥${payRewardTotal.toLocaleString('ja-JP')}`;
-      const elPayGrand = document.getElementById('statPayGrandTotal');
-      if (elPayGrand) elPayGrand.textContent = `¥${payGrandTotal.toLocaleString('ja-JP')}`;
-      const elPayExp = document.getElementById('statPayExpenseTotal');
-      if (elPayExp) elPayExp.textContent = `¥${payExpenseTotal.toLocaleString('ja-JP')}`;
-      const elGrossProfit = document.getElementById('statGrossProfit');
-      if (elGrossProfit) {
-        elGrossProfit.textContent = `¥${grossProfit.toLocaleString('ja-JP')}`;
-        elGrossProfit.className = `text-base sm:text-lg font-bold mt-0.5 ${grossProfit < 0 ? 'text-rose-600' : 'text-sky-600'}`;
-      }
+      updateShiftSummary();
     }
-
-    const DEFAULT_INVOICE_DETAILS = [
-      { pref: '熊本', course: '熊本市西区・東区', unit: 1, amount: 190000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '熊本', course: '熊本市南区', unit: 1, amount: 190000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '熊本', course: '菊陽', unit: 1, amount: 210000, stores: 3, inputAmt: 12000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '鹿児島', course: '鹿児島', unit: 1, amount: 200000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '宮崎', course: '都城', unit: 1, amount: 160000, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '大分', course: '大分南', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '大分', course: '大分東', unit: 1, amount: 0, stores: 3, inputAmt: 12000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '福岡', course: '小倉', unit: 1, amount: 0, stores: 3, inputAmt: 12000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '広島', course: '広島西区', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '岡山', course: '津山', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '岡山', course: '岡山中区・北区', unit: 1, amount: 0, stores: 4, inputAmt: 16000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '愛知', course: '津島・中川区', unit: 1, amount: 0, stores: 1, inputAmt: 4000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 },
-      { pref: '埼玉', course: '久喜', unit: 1, amount: 0, stores: 2, inputAmt: 8000, extra: 0, build: 0, hotel: 0, trans: 0, misc: 0 }
-    ];
 
     function renderInvoiceTab() {
       const container = document.getElementById('invoiceContainer');
@@ -1704,7 +2444,6 @@
 
       // 請求日（対象月の月末日）
       const issueDate = `${mInfo.year}/${mInfo.month}/${mInfo.days}`;
-      const invNo = appSettings.invoiceNo || 'D01-0076';
 
       // 1ページ目（請求書）の明細行（14行）
       let invRowsHtml = '';
@@ -1795,7 +2534,7 @@
 
           <div class="flex flex-wrap justify-between items-start gap-4 mb-5">
             <div class="text-base sm:text-lg font-bold border-b border-slate-400 pb-1 min-w-[260px]">
-              ${appSettings.clientName}　<span class="font-normal ml-3">御中</span>
+              ${escapeHtml(appSettings.clientName)}　<span class="font-normal ml-3">御中</span>
             </div>
             <div class="text-xs sm:text-sm text-right space-y-1">
               <p>請求日　${issueDate}</p>
@@ -1812,11 +2551,11 @@
                 </tr>
                 <tr>
                   <th class="bg-[#0066b3] text-white font-medium py-1.5 px-3 text-center border border-[#0066b3]">支払期限</th>
-                  <td class="border-b border-slate-300 px-3 py-1.5">${appSettings.dueDate}</td>
+                  <td class="border-b border-slate-300 px-3 py-1.5">${escapeHtml(appSettings.dueDate)}</td>
                 </tr>
                 <tr>
                   <th class="bg-[#0066b3] text-white font-medium py-1.5 px-3 text-center border border-[#0066b3] align-top">振込先</th>
-                  <td class="px-3 py-1.5 whitespace-pre-line leading-relaxed">${appSettings.bankInfo}</td>
+                  <td class="px-3 py-1.5 whitespace-pre-line leading-relaxed">${escapeHtml(appSettings.bankInfo)}</td>
                 </tr>
               </table>
 
@@ -1829,10 +2568,10 @@
             </div>
 
             <div class="sm:pl-10 space-y-1 text-xs sm:text-sm">
-              <p class="font-bold text-base">${appSettings.companyName}</p>
-              <p class="whitespace-pre-line leading-relaxed">${appSettings.companyAddr}</p>
+              <p class="font-bold text-base">${escapeHtml(appSettings.companyName)}</p>
+              <p class="whitespace-pre-line leading-relaxed">${escapeHtml(appSettings.companyAddr)}</p>
               <p class="pt-3">担当：山本</p>
-              <p>登録番号：${appSettings.invoiceNum}</p>
+              <p>登録番号：${escapeHtml(appSettings.invoiceNum)}</p>
             </div>
           </div>
 
@@ -1961,21 +2700,28 @@
 
       const prevVal = select.value;
       select.innerHTML = '';
-      allNames.forEach(name => {
+      if (allNames.length === 0) {
         const opt = document.createElement('option');
-        opt.value = name;
-        opt.textContent = name;
+        opt.value = '';
+        opt.textContent = '（対象データなし）';
         select.appendChild(opt);
-      });
-      if (allNames.includes(prevVal)) {
-        select.value = prevVal;
-      } else if (allNames.includes('大塚')) {
-        select.value = '大塚';
+      } else {
+        allNames.forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          select.appendChild(opt);
+        });
+        if (allNames.includes(prevVal)) {
+          select.value = prevVal;
+        } else if (allNames.includes('大塚')) {
+          select.value = '大塚';
+        }
       }
 
       const targetName = select.value || '';
       const stats = staffMap[targetName] || { morning: 0, noon: 0, night: 0, total: 0, byArea: {} };
-      const rateObj = getStaffRate(targetName);
+      const rateObj = targetName ? getStaffRate(targetName) : { transport: 0 };
 
       // エリア別支払単価（単価・設定タブの値を反映）
       const areaUnitPrice = (aKey) => Number(getAreaRate(aKey).pay) || 0;
@@ -2011,7 +2757,8 @@
       });
 
       const newYearAllowance = 0; // 正月手当（税込）
-      const innerTax = Math.floor(subTotalAmount * 0.1); // 内消費税額（10%）
+      const taxRate = Number(appSettings.taxRate) || 10;
+      const innerTax = Math.floor((subTotalAmount * taxRate) / (100 + taxRate)); // 内消費税額（税込金額から算出）
       const advancePay = 0; // 仮払金
       const adjPlus = 0; // 振込調整額 (+)
       const adjMinus = 0; // 振込調整額 (-)
@@ -2027,6 +2774,12 @@
         otherPay = (nishi + higashi + minami + mifune) * 150 + kikuyo * 300;
       }
       const finalPay = subTotalAmount + newYearAllowance - advancePay + adjPlus - adjMinus + otherPay;
+
+      // 会社住所・連絡先（単価・設定タブの内容を反映）
+      const addrLines = String(appSettings.companyAddr || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const telLine = addrLines.find(l => /TEL|FAX|電話/i.test(l)) || '';
+      const addrText = addrLines.filter(l => l !== telLine).join(' ');
+      const telDisplay = telLine ? telLine.replace(/^(TEL[&＆]?FAX|TEL|電話)[：:\s]*/i, '') : '099-264-4354';
 
       // 15行のテーブルボディを生成
       let rowsHtml = '';
@@ -2055,7 +2808,7 @@
         }
       }
 
-      const displayName = STAFF_FULL_NAMES[targetName] || targetName;
+      const displayName = STAFF_FULL_NAMES[targetName] || targetName || '-';
 
       container.innerHTML = `
         <div class="text-slate-900">
@@ -2073,7 +2826,7 @@
             <div>
               <p class="text-base sm:text-lg font-medium mb-3 pl-4">${mInfo.year}年${mInfo.month}月分</p>
               <div class="border-b-2 border-slate-500 pb-1.5 mb-5 flex justify-between items-baseline px-6">
-                <span class="text-lg sm:text-xl font-bold tracking-widest">${displayName}</span>
+                <span class="text-lg sm:text-xl font-bold tracking-widest">${escapeHtml(displayName)}</span>
                 <span class="text-base sm:text-lg">様</span>
               </div>
               <div class="text-xs sm:text-sm space-y-2 leading-relaxed">
@@ -2087,15 +2840,15 @@
             <div class="text-xs sm:text-sm space-y-1.5 sm:pl-10 pt-2">
               <div class="flex items-baseline gap-3">
                 <span class="text-slate-600 w-20 shrink-0 text-right">会社名</span>
-                <span class="text-base sm:text-lg font-bold">${appSettings.companyName}</span>
+                <span class="text-base sm:text-lg font-bold">${escapeHtml(appSettings.companyName)}</span>
               </div>
               <div class="flex items-baseline gap-3">
                 <span class="text-slate-600 w-20 shrink-0 text-right">住　所</span>
-                <span class="text-[11px]">〒891-0102 鹿児島県鹿児島市星ヶ峯6丁目45-2</span>
+                <span class="text-[11px]">${escapeHtml(addrText)}</span>
               </div>
               <div class="flex items-baseline gap-3">
                 <span class="text-slate-600 w-20 shrink-0 text-right">TEL&amp;FAX</span>
-                <span>: 099-264-4354</span>
+                <span>: ${escapeHtml(telDisplay)}</span>
               </div>
               <div class="flex items-baseline gap-3">
                 <span class="text-slate-600 w-20 shrink-0 text-right">担当者</span>
@@ -2103,7 +2856,7 @@
               </div>
               <div class="flex items-baseline gap-3">
                 <span class="text-slate-600 w-20 shrink-0 text-right">登録番号</span>
-                <span>: ${appSettings.invoiceNum}</span>
+                <span>: ${escapeHtml(appSettings.invoiceNum)}</span>
               </div>
             </div>
           </div>
@@ -2297,11 +3050,15 @@
         if (!isAuto) showToast('ヘッダーの「GAS設定」でURLを設定してください');
         return;
       }
+      if (isAuto && !hasUserEdited) {
+        return;
+      }
       const statusEl = document.getElementById('sheetSyncStatus');
       try {
         if (statusEl) statusEl.textContent = isAuto ? '自動保存中...' : '送信中...';
         const payload = JSON.stringify({
           action: 'save',
+          updatedAt: dataSavedAt || Date.now(),
           shiftData,
           appSettings
         });
@@ -2345,6 +3102,8 @@
             body: payload
           });
         }
+        hasUnsyncedGasChanges = false;
+        updateStorageBadge();
         const timeStr = new Date().toLocaleTimeString('ja-JP');
         if (statusEl) {
           statusEl.textContent = verified
@@ -2363,15 +3122,15 @@
       }
     }
 
-    async function pullFromSheet() {
+    async function pullFromSheet(isAuto = false) {
       const url = (appSettings.gasUrl || '').trim();
       if (!url) {
-        showToast('ヘッダーの「GAS設定」でURLを設定してください');
+        if (!isAuto) showToast('ヘッダーの「GAS設定」でURLを設定してください');
         return;
       }
       try {
         const statusEl = document.getElementById('sheetSyncStatus');
-        if (statusEl) statusEl.textContent = '読込中...';
+        if (statusEl) statusEl.textContent = isAuto ? '自動同期中...' : '読込中...';
         let json;
         try {
           const sep = url.includes('?') ? '&' : '?';
@@ -2384,29 +3143,21 @@
         if (json && json.status === 'error') {
           throw new Error(json.message || 'GAS error');
         }
+        if (json && json.status === 'empty') {
+          if (statusEl) statusEl.textContent = 'シートにデータなし';
+          if (!isAuto) showToast('スプレッドシートにまだ保存データがありません');
+          return;
+        }
         if (json && json.shiftData) {
-          // ローカルに入力済みの月（2027-01など）をリモート側の空データで上書きして消さない安全マージ
-          const merged = Object.assign({}, shiftData);
-          const hasMonthData = (monthObj) => {
-            if (!monthObj || typeof monthObj !== 'object') return false;
-            return Object.keys(monthObj).some(aKey => {
-              const areaObj = monthObj[aKey];
-              if (!areaObj || typeof areaObj !== 'object') return false;
-              return Object.keys(areaObj).some(dKey => {
-                const slots = areaObj[dKey];
-                return Array.isArray(slots) && slots.some(v => (v || '').trim() !== '');
-              });
-            });
-          };
-          Object.keys(json.shiftData).forEach(mKey => {
-            const remoteHasData = hasMonthData(json.shiftData[mKey]);
-            const localHasData = hasMonthData(shiftData[mKey]);
-            if (remoteHasData || !localHasData) {
-              merged[mKey] = json.shiftData[mKey];
-            }
-          });
-          shiftData = merged;
-          saveData();
+          const remoteUpdatedAt = Number(json.updatedAt) || 0;
+          const preferRemote = !hasUserEdited || !isAuto || (remoteUpdatedAt >= dataSavedAt);
+          // セル単位の安全マージにより、1/1〜1/5だけの古いデータで1/6以降の入力分が消えるのを防止
+          shiftData = mergeShiftDataSafely(shiftData, json.shiftData, preferRemote);
+          if (remoteUpdatedAt > dataSavedAt) {
+            dataSavedAt = remoteUpdatedAt;
+          }
+          saveData({ skipAutoPush: true, markEdited: true });
+          hasUnsyncedGasChanges = false;
           syncMonthsFromData();
         }
         if (json && json.appSettings) {
@@ -2416,34 +3167,64 @@
           appSettings = Object.assign(def, appSettings, json.appSettings, {
             gasUrl: url,
             courseBills: Object.assign({}, def.courseBills, appSettings.courseBills || {}, json.appSettings.courseBills || {}),
-            areaRates: Object.assign({}, currentRates, remoteRates)
+            areaRates: Object.assign({}, currentRates, remoteRates),
+            areaStores: Object.assign({}, def.areaStores, appSettings.areaStores || {}, json.appSettings.areaStores || {}),
+            staffRates: Object.assign({}, def.staffRates, appSettings.staffRates || {}, json.appSettings.staffRates || {})
           });
-          saveSettings();
+          saveSettings(false);
         }
+        syncInvoiceHeaderInputs();
         render();
         renderPersonalTab();
         renderPayslipTab();
         renderInvoiceTab();
         renderSettingsTab();
+        updateStorageBadge();
         if (statusEl) statusEl.textContent = `読込済み (${new Date().toLocaleTimeString('ja-JP')})`;
-        showToast('スプレッドシートから読み込みました');
+        if (!isAuto) {
+          showToast('スプレッドシートから読み込みました（入力済みセル保護済み）');
+        }
       } catch (e) {
         console.error(e);
-        showToast('読込に失敗しました。GASコードとデプロイ権限を確認してください');
+        if (!isAuto) {
+          showToast('読込に失敗しました。GASコードとデプロイ権限を確認してください');
+        }
       }
     }
 
     document.getElementById('saveGasUrlBtn').addEventListener('click', () => {
       appSettings.gasUrl = document.getElementById('setGasUrl').value.trim();
-      saveSettings();
+      saveSettings(false);
+      const statusEl = document.getElementById('sheetSyncStatus');
+      if (statusEl) statusEl.textContent = appSettings.gasUrl ? '連携URL設定済み' : '未設定';
       renderSettingsTab();
       showToast('GAS URLを保存しました');
     });
-    document.getElementById('pushToSheetBtn').addEventListener('click', pushToSheet);
-    document.getElementById('syncSheetBtn').addEventListener('click', pushToSheet);
-    document.getElementById('pullFromSheetBtn').addEventListener('click', pullFromSheet);
-    document.getElementById('pullSheetHeaderBtn').addEventListener('click', pullFromSheet);
+    document.getElementById('pushToSheetBtn').addEventListener('click', () => pushToSheet(false));
+    document.getElementById('syncSheetBtn').addEventListener('click', () => pushToSheet(false));
+    document.getElementById('pullFromSheetBtn').addEventListener('click', () => pullFromSheet(false));
+    document.getElementById('pullSheetHeaderBtn').addEventListener('click', () => pullFromSheet(false));
+    const storageStatusBadge = document.getElementById('storageStatusBadge');
+    if (storageStatusBadge) {
+      storageStatusBadge.addEventListener('click', () => {
+        const parts = [
+          `localStorage:${storageCapabilities.localStorage ? 'OK' : '不可'}`,
+          `IndexedDB:${storageCapabilities.indexedDB ? 'OK' : '不可'}`,
+          `session:${storageCapabilities.sessionStorage ? 'OK' : '不可'}`,
+          `GAS:${(appSettings.gasUrl || '').trim() ? '設定済' : '未設定'}`
+        ];
+        showToast(`保存状態 [ ${parts.join(' / ')} ]`);
+      });
+    }
+    const exportCsvBtn = document.getElementById('exportCsvBtn');
+    if (exportCsvBtn) {
+      exportCsvBtn.addEventListener('click', exportToCsv);
+    }
     const gasModal = document.getElementById('gasModal');
+    const closeGasModal = () => {
+      gasModal.classList.add('hidden');
+      gasModal.classList.remove('flex');
+    };
     document.getElementById('openGasModalBtn').addEventListener('click', () => {
       const gasUrlEl = document.getElementById('setGasUrl');
       if (gasUrlEl) gasUrlEl.value = appSettings.gasUrl || '';
@@ -2452,224 +3233,27 @@
       gasModal.classList.remove('hidden');
       gasModal.classList.add('flex');
     });
-    document.getElementById('closeGasModalBtn').addEventListener('click', () => {
-      gasModal.classList.add('hidden');
-      gasModal.classList.remove('flex');
-    });
+    document.getElementById('closeGasModalBtn').addEventListener('click', closeGasModal);
     gasModal.addEventListener('click', (e) => {
-      if (e.target === gasModal) {
-        gasModal.classList.add('hidden');
-        gasModal.classList.remove('flex');
+      if (e.target === gasModal) closeGasModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !gasModal.classList.contains('hidden')) {
+        closeGasModal();
       }
     });
     document.getElementById('copyGasCodeBtn').addEventListener('click', () => {
       const ta = document.createElement('textarea');
       ta.value = GAS_TEMPLATE_CODE;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.style.top = '0';
       document.body.appendChild(ta);
       ta.select();
       document.execCommand('copy');
       document.body.removeChild(ta);
       showToast('GASコードをコピーしました');
     });
-
-    // GASテンプレートコード（スプレッドシート連携用・50,000文字上限回避の自動分割保存対応）
-    const GAS_TEMPLATE_CODE = `function doGet(e) {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName('data') || ss.insertSheet('data');
-    var lastRow = sheet.getLastRow();
-    var raw = '';
-    if (lastRow > 0) {
-      var vals = sheet.getRange(1, 1, lastRow, 1).getValues();
-      for (var i = 0; i < vals.length; i++) {
-        raw += String(vals[i][0] || '');
-      }
-    }
-    var data = raw ? JSON.parse(raw) : { status: 'empty' };
-    var json = JSON.stringify(data);
-    if (e && e.parameter && e.parameter.callback) {
-      return ContentService.createTextOutput(e.parameter.callback + '(' + json + ')')
-        .setMimeType(ContentService.MimeType.JAVASCRIPT);
-    }
-    return ContentService.createTextOutput(json)
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    var errJson = JSON.stringify({ status: 'error', message: String(err) });
-    if (e && e.parameter && e.parameter.callback) {
-      return ContentService.createTextOutput(e.parameter.callback + '(' + errJson + ')')
-        .setMimeType(ContentService.MimeType.JAVASCRIPT);
-    }
-    return ContentService.createTextOutput(errJson)
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
-
-function doPost(e) {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName('data') || ss.insertSheet('data');
-    var body = (e && e.postData && e.postData.contents) ? e.postData.contents : '';
-    if (!body) {
-      return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'empty body' }))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-    var parsed = JSON.parse(body); // JSON形式チェック
-    sheet.clearContents();
-    var chunkSize = 40000;
-    var rows = [];
-    for (var i = 0; i < body.length; i += chunkSize) {
-      rows.push([body.slice(i, i + chunkSize)]);
-    }
-    sheet.getRange(1, 1, rows.length, 1).setValues(rows);
-
-    // 人間が見やすい「シフト一覧」タブにも自動書き出し
-    if (parsed && parsed.shiftData) {
-      var listSheet = ss.getSheetByName('シフト一覧') || ss.insertSheet('シフト一覧');
-      var areaKeys = ['nishi', 'higashi', 'minami', 'mifune', 'kikuyo', 'miyakonojo', 'kagoshima', 'input'];
-      var areaNames = {
-        nishi: '熊本市西区',
-        higashi: '熊本市東区',
-        minami: '熊本市南区',
-        mifune: '熊本県御船',
-        kikuyo: '熊本県菊陽',
-        miyakonojo: '都城',
-        kagoshima: '鹿児島',
-        input: '入力'
-      };
-      var headerRow1 = ['年月', '日'];
-      var headerRow2 = ['', ''];
-      for (var ha = 0; ha < areaKeys.length; ha++) {
-        var aLabel = areaNames[areaKeys[ha]] || areaKeys[ha];
-        headerRow1.push(aLabel, '', '');
-        headerRow2.push('朝(11:00)', '昼(15:00)', '夜(19:00)');
-      }
-      var listRows = [headerRow1, headerRow2];
-      var mKeys = Object.keys(parsed.shiftData).sort();
-      for (var mi = 0; mi < mKeys.length; mi++) {
-        var mKey = mKeys[mi];
-        var mObj = parsed.shiftData[mKey] || {};
-        var daySet = {};
-        for (var ai = 0; ai < areaKeys.length; ai++) {
-          var aObj = mObj[areaKeys[ai]] || {};
-          var dKeys = Object.keys(aObj);
-          for (var di = 0; di < dKeys.length; di++) {
-            daySet[Number(dKeys[di])] = true;
-          }
-        }
-        var sortedDays = Object.keys(daySet).map(Number).sort(function(a, b) { return a - b; });
-        for (var sdi = 0; sdi < sortedDays.length; sdi++) {
-          var d = sortedDays[sdi];
-          var row = [mKey, d];
-          var hasAny = false;
-          for (var aj = 0; aj < areaKeys.length; aj++) {
-            var slots = (mObj[areaKeys[aj]] && mObj[areaKeys[aj]][d]) || ['', '', ''];
-            var morning = String(slots[0] || '').trim();
-            var noon = String(slots[1] || '').trim();
-            var night = String(slots[2] || '').trim();
-            if (morning || noon || night) hasAny = true;
-            row.push(morning, noon, night);
-          }
-          if (hasAny) {
-            listRows.push(row);
-          }
-        }
-      }
-      // 既存の値・書式・セル結合を完全にクリアしてから書き出し（ズレ防止）
-      listSheet.clear();
-      if (listRows.length > 0) {
-        var totalCols = headerRow1.length;
-        listSheet.getRange(1, 1, listRows.length, totalCols).setValues(listRows);
-        // 2段ヘッダーのセル結合と装飾
-        listSheet.getRange(1, 1, 2, 1).merge(); // 年月
-        listSheet.getRange(1, 2, 2, 1).merge(); // 日
-        for (var ma = 0; ma < areaKeys.length; ma++) {
-          listSheet.getRange(1, 3 + ma * 3, 1, 3).merge();
-        }
-        listSheet.getRange(1, 1, 2, totalCols)
-          .setFontWeight('bold')
-          .setBackground('#e2e8f0')
-          .setHorizontalAlignment('center')
-          .setVerticalAlignment('middle');
-        listSheet.getRange(3, 1, Math.max(1, listRows.length - 2), totalCols)
-          .setHorizontalAlignment('center')
-          .setVerticalAlignment('middle');
-        listSheet.getRange(1, 1, listRows.length, totalCols)
-          .setBorder(true, true, true, true, true, true, '#cbd5e1', SpreadsheetApp.BorderStyle.SOLID);
-
-        // アプリと同じスタッフ別カラーを「シフト一覧」に反映
-        var staffBgColors = {
-          '大塚': ['#eff6ff', '#1d4ed8'],
-          '佐川': ['#ecfdf5', '#047857'],
-          '糸原': ['#faf5ff', '#7e22ce'],
-          '渋谷': ['#fffbeb', '#b45309'],
-          '松野': ['#fff1f2', '#be123c'],
-          '松井': ['#ecfeff', '#0e7490'],
-          '三笘': ['#fff7ed', '#c2410c'],
-          '水上': ['#f0fdfa', '#0f766e'],
-          '秋山(美)': ['#fdf2f8', '#be185d'],
-          '秋山(恵)': ['#fdf4ff', '#a21caf'],
-          '下沖': ['#eef2ff', '#4338ca'],
-          '塩見': ['#f0f9ff', '#0369a1'],
-          '中瀬': ['#f7fee7', '#4d7c0f'],
-          '草留': ['#fffbeb', '#92400e'],
-          '山本': ['#f5f3ff', '#6d28d9'],
-          '尾﨑': ['#eff6ff', '#1e40af'],
-          '尾崎': ['#eff6ff', '#1e40af'],
-          '若林': ['#ecfdf5', '#065f46'],
-          '池田': ['#fff1f2', '#9f1239'],
-          '清水': ['#ecfeff', '#155e75'],
-          '内村': ['#eef2ff', '#3730a3'],
-          '榎本': ['#f0fdfa', '#115e59'],
-          '木村': ['#fffbeb', '#92400e'],
-          '松田': ['#fdf2f8', '#9d174d'],
-          '毛利': ['#f5f3ff', '#5b21b6'],
-          '多賀': ['#fff1f2', '#be123c']
-        };
-        if (listRows.length > 2) {
-          var dataRowCount = listRows.length - 2;
-          var bgMatrix = [];
-          var fontMatrix = [];
-          for (var ri = 2; ri < listRows.length; ri++) {
-            var rData = listRows[ri];
-            var bgRow = ['#ffffff', '#ffffff'];
-            var fontRow = ['#334155', '#334155'];
-            for (var ci = 2; ci < totalCols; ci++) {
-              var cellVal = String(rData[ci] || '').trim();
-              var primaryName = cellVal ? cellVal.split(/[\\/／]/)[0].trim() : '';
-              var pair = staffBgColors[primaryName];
-              if (pair) {
-                bgRow.push(pair[0]);
-                fontRow.push(pair[1]);
-              } else {
-                bgRow.push('#ffffff');
-                fontRow.push('#334155');
-              }
-            }
-            bgMatrix.push(bgRow);
-            fontMatrix.push(fontRow);
-          }
-          listSheet.getRange(3, 1, dataRowCount, totalCols)
-            .setBackgrounds(bgMatrix)
-            .setFontColors(fontMatrix);
-        }
-
-        // 列幅を固定してズレを防止
-        listSheet.setColumnWidth(1, 80); // 年月
-        listSheet.setColumnWidth(2, 42); // 日
-        for (var cw = 3; cw <= totalCols; cw++) {
-          listSheet.setColumnWidth(cw, 85);
-        }
-        SpreadsheetApp.flush();
-      }
-    }
-
-    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', chunks: rows.length, length: body.length }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: String(err) }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}`;
 
     // タブ切り替え処理
     let currentTab = 'shift';
@@ -2701,6 +3285,7 @@ function doPost(e) {
 
     // 対象月・エリア変更イベントおよび翌月作成ボタン
     monthSelect.addEventListener('change', () => {
+      saveUiState();
       render();
       renderPersonalTab();
       renderPayslipTab();
@@ -2708,6 +3293,7 @@ function doPost(e) {
       showToast(`${monthSelect.options[monthSelect.selectedIndex].text}を表示しました`);
     });
     areaSelect.addEventListener('change', () => {
+      saveUiState();
       render();
     });
     const addNextMonthBtn = document.getElementById('addNextMonthBtn');
@@ -2732,11 +3318,56 @@ function doPost(e) {
         renderInvoiceTab();
       });
     }
+    const invoiceDueInput = document.getElementById('invoiceDueInput');
+    if (invoiceDueInput) {
+      invoiceDueInput.value = appSettings.dueDate || '';
+      invoiceDueInput.addEventListener('input', (e) => {
+        appSettings.dueDate = e.target.value;
+        saveSettings();
+        renderInvoiceTab();
+      });
+    }
 
-    // 単価・設定タブの「2027年1月のシフトを初期データに戻す」ボタン
+    // 全データバックアップ保存・復元ボタン
+    const exportBackupBtn = document.getElementById('exportBackupBtn');
+    if (exportBackupBtn) {
+      exportBackupBtn.addEventListener('click', exportBackupJson);
+    }
+    const importBackupInput = document.getElementById('importBackupInput');
+    if (importBackupInput) {
+      importBackupInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) {
+          importBackupJson(file);
+          e.target.value = '';
+        }
+      });
+    }
+
+    // 単価・設定タブの「2027年1月のシフトを初期データに戻す」ボタン（誤操作防止の2段階確認）
     const resetJanBtn = document.getElementById('resetJanBtn');
     if (resetJanBtn) {
+      let resetConfirmTimer = null;
+      let isResetArmed = false;
+      const defaultResetHtml = resetJanBtn.innerHTML;
+      const disarmResetBtn = () => {
+        isResetArmed = false;
+        resetJanBtn.innerHTML = defaultResetHtml;
+        resetJanBtn.classList.remove('bg-rose-600', 'hover:bg-rose-700');
+        resetJanBtn.classList.add('bg-amber-600', 'hover:bg-amber-700');
+        if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
+      };
       resetJanBtn.addEventListener('click', () => {
+        if (!isResetArmed) {
+          isResetArmed = true;
+          resetJanBtn.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> もう一度押すと初期化されます';
+          resetJanBtn.classList.remove('bg-amber-600', 'hover:bg-amber-700');
+          resetJanBtn.classList.add('bg-rose-600', 'hover:bg-rose-700');
+          showToast('誤操作防止：本当に戻す場合は5秒以内にもう一度クリックしてください');
+          resetConfirmTimer = setTimeout(disarmResetBtn, 5000);
+          return;
+        }
+        disarmResetBtn();
         const initShifts = createInitialShifts();
         if (initShifts['2027-01']) {
           shiftData['2027-01'] = initShifts['2027-01'];
@@ -2785,20 +3416,31 @@ function doPost(e) {
     }
 
     // PDF出力処理
+    let isExportingPdf = false;
     function exportToPdf(tabOverride) {
+      if (isExportingPdf) {
+        showToast('現在PDFを作成中です。完了までお待ちください');
+        return;
+      }
       const mKey = monthSelect.value;
       const aKey = areaSelect.value;
       const tab = tabOverride || currentTab || 'shift';
-      const panel = document.getElementById(`tab-${tab}`);
-      const printArea = (panel && panel.querySelector('.print-area')) || document.querySelector('.print-area');
-      if (!printArea) {
-        showToast('出力対象が見つかりません');
+
+      if (tab === 'settings') {
+        showToast('単価・設定画面はPDF出力対象外です。他のタブから出力してください');
         return;
       }
 
-      // 対象タブが非表示の場合は一時的に切り替えてから出力
+      // 対象タブが非表示の場合は切り替えてから出力
       if (tab !== currentTab) {
         switchTab(tab);
+      }
+
+      const panel = document.getElementById(`tab-${tab}`);
+      const printArea = panel && panel.querySelector('.print-area');
+      if (!printArea) {
+        showToast('出力対象が見つかりません');
+        return;
       }
 
       const fileName = tab === 'shift'
@@ -2810,6 +3452,7 @@ function doPost(e) {
             : `請求書_${mKey}.pdf`;
 
       if (typeof html2pdf !== 'undefined') {
+        isExportingPdf = true;
         showToast('A4縦PDFを作成中です...');
 
         // 一時的にスクロール制限・高さ制限を解除して全体を描画対象にする
@@ -2850,6 +3493,7 @@ function doPost(e) {
         printArea.style.margin = '0 auto';
 
         const restoreStyles = () => {
+          isExportingPdf = false;
           printArea.classList.remove('pdf-export-mode');
           stickyEls.forEach(el => el.classList.add('table-sticky-col'));
           savedStyles.forEach(s => {
@@ -2895,7 +3539,7 @@ function doPost(e) {
             }).from(el).toCanvas().get('canvas');
           };
 
-          const addCanvasToPdfPage = (pdf, canvas, isFirstPage, alignTop = false, fitWidthPriority = false) => {
+          const addCanvasToPdfPage = (pdf, canvas, isFirstPage, alignTop = false) => {
             if (!isFirstPage) pdf.addPage('a4', 'portrait');
             const cW = Number(canvas && canvas.width) || 0;
             const cH = Number(canvas && canvas.height) || 0;
@@ -2909,16 +3553,15 @@ function doPost(e) {
             const availW = pageW - margin * 2;
             const availH = pageH - margin * 2;
 
+            // 常に縦横比を維持してA4領域に収める（縦潰れ・歪みを防止）
             const scaleX = availW / cW;
             const scaleY = availH / cH;
-            const ratio = fitWidthPriority
-              ? scaleX
-              : Math.min(scaleX, scaleY);
+            const ratio = Math.min(scaleX, scaleY);
             if (!Number.isFinite(ratio) || ratio <= 0) {
               throw new Error(`Invalid PDF scale ratio: ${ratio}`);
             }
             const renderW = cW * ratio;
-            const renderH = Math.min(cH * ratio, availH);
+            const renderH = cH * ratio;
             const posX = (pageW - renderW) / 2;
             const posY = alignTop ? margin : (pageH - renderH) / 2;
 
@@ -3001,7 +3644,7 @@ function doPost(e) {
                   if (!canvas || typeof canvas.toDataURL !== 'function') {
                     throw new Error('Canvas generation failed');
                   }
-                  addCanvasToPdfPage(pdf, canvas, idx === 0, true, isDetailPage);
+                  addCanvasToPdfPage(pdf, canvas, idx === 0, true);
                 }
                 pdf.save(fileName);
                 restoreStyles();
@@ -3017,44 +3660,218 @@ function doPost(e) {
             return;
           }
 
-          captureToCanvas(captureEl).then((canvas) => {
-            if (!canvas || typeof canvas.toDataURL !== 'function') {
-              throw new Error('Canvas generation failed');
-            }
-            if (!jsPDFClass) {
-              throw new Error('jsPDF is not available');
-            }
-            const pdf = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-            addCanvasToPdfPage(pdf, canvas, true, false);
-            pdf.save(fileName);
-            restoreStyles();
-            showToast('A4縦1ページに収めてPDFを出力しました');
-          }).catch((err) => {
-            restoreStyles();
-            console.error('PDF出力エラー:', err);
-            showToast('印刷画面で送信先を「PDFに保存」にして出力してください');
-            setTimeout(() => window.print(), 200);
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              captureToCanvas(captureEl, captureWidth).then((canvas) => {
+                if (!canvas || typeof canvas.toDataURL !== 'function') {
+                  throw new Error('Canvas generation failed');
+                }
+                if (!jsPDFClass) {
+                  throw new Error('jsPDF is not available');
+                }
+                const pdf = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                addCanvasToPdfPage(pdf, canvas, true, false);
+                pdf.save(fileName);
+                restoreStyles();
+                showToast('A4縦1ページに収めてPDFを出力しました');
+              }).catch((err) => {
+                restoreStyles();
+                console.error('PDF出力エラー:', err);
+                showToast('印刷画面で送信先を「PDFに保存」にして出力してください');
+                setTimeout(() => window.print(), 200);
+              });
+            });
           });
           return;
         } catch (e) {
           restoreStyles();
-          console.error('PDF例外:', e);
+          console.error('PDF出力処理エラー:', e);
+          showToast('印刷画面で送信先を「PDFに保存」にして出力してください');
+          setTimeout(() => window.print(), 200);
         }
+      } else {
+        window.print();
       }
+    }
 
-      // フォールバック：ブラウザ標準の印刷（PDF保存）
-      showToast('印刷画面で送信先を「PDFに保存」にして出力してください');
-      setTimeout(() => window.print(), 200);
+    // 編集中の入力欄があれば確定し、全保存先＋GASへ即時フラッシュ
+    function flushAllPersistence(isPageLeaving = false) {
+      try {
+        const active = document.activeElement;
+        if (active && active.tagName === 'INPUT' && active.dataset && active.dataset.shiftMonth) {
+          const m = active.dataset.shiftMonth;
+          const a = active.dataset.shiftArea;
+          const d = Number(active.dataset.shiftDay);
+          const s = Number(active.dataset.shiftSlot);
+          if (m && a && d && !Number.isNaN(s) && shiftData[m] && shiftData[m][a]) {
+            if (!shiftData[m][a][d]) shiftData[m][a][d] = ['', '', ''];
+            const newVal = String(active.value || '').trim();
+            if (String(shiftData[m][a][d][s] || '').trim() !== newVal) {
+              shiftData[m][a][d][s] = newVal;
+              dataSavedAt = Math.max(Date.now(), dataSavedAt + 1);
+              hasUserEdited = true;
+              hasUnsyncedGasChanges = true;
+            }
+          }
+        }
+
+        if (shiftData && typeof shiftData === 'object' && Object.keys(shiftData).length > 0) {
+          const wrapped = {
+            __wrapped: true,
+            savedAt: dataSavedAt || Date.now(),
+            userEdited: hasUserEdited,
+            shiftData
+          };
+          const serialized = JSON.stringify(wrapped);
+          try { localStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
+          try { sessionStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
+          try { saveWindowNameBundle(); } catch (e) {}
+          try { idbPut(STORAGE_KEY, wrapped); } catch (e) {}
+        }
+
+        try {
+          const sStr = JSON.stringify(appSettings);
+          localStorage.setItem(SETTINGS_KEY, sStr);
+          sessionStorage.setItem(SETTINGS_KEY, sStr);
+          idbPut(SETTINGS_KEY, appSettings);
+        } catch (e) {}
+
+        saveUiState();
+
+        // ページ更新・離脱直前に未送信のGAS変更があれば sendBeacon / keepalive で即時送信
+        const gasUrl = (appSettings && appSettings.gasUrl || '').trim();
+        if (isPageLeaving && gasUrl && hasUserEdited && hasUnsyncedGasChanges) {
+          if (autoPushTimer) {
+            clearTimeout(autoPushTimer);
+            autoPushTimer = null;
+          }
+          const payload = JSON.stringify({
+            action: 'save',
+            updatedAt: dataSavedAt || Date.now(),
+            shiftData,
+            appSettings
+          });
+          let sent = false;
+          try {
+            if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+              const blob = new Blob([payload], { type: 'text/plain;charset=utf-8' });
+              sent = navigator.sendBeacon(gasUrl, blob);
+            }
+          } catch (e) {}
+          if (!sent) {
+            try {
+              fetch(gasUrl, {
+                method: 'POST',
+                mode: 'no-cors',
+                keepalive: true,
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: payload
+              });
+            } catch (e) {}
+          }
+          hasUnsyncedGasChanges = false;
+        }
+      } catch (e) {}
+    }
+
+    // ページ更新・タブ切り替え・終了直前に必ず最新データを保存
+    window.addEventListener('beforeunload', () => flushAllPersistence(true));
+    window.addEventListener('pagehide', () => flushAllPersistence(true));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushAllPersistence(true);
+      }
+    });
+
+    // IndexedDB および GAS からの起動時非同期復元
+    async function hydrateAsyncStorage() {
+      try {
+        const [idbShiftRaw, idbSettingsRaw, idbUiRaw] = await Promise.all([
+          idbGet(STORAGE_KEY),
+          idbGet(SETTINGS_KEY),
+          idbGet(UI_STATE_KEY)
+        ]);
+
+        let needsRerender = false;
+
+        if (idbSettingsRaw && typeof idbSettingsRaw === 'object') {
+          const def = createDefaultSettings();
+          const currentGas = (appSettings.gasUrl || '').trim();
+          const idbGas = (idbSettingsRaw.gasUrl || '').trim();
+          if (!currentGas && idbGas) {
+            appSettings = Object.assign(def, idbSettingsRaw, appSettings, {
+              gasUrl: idbGas,
+              courseBills: Object.assign({}, def.courseBills, idbSettingsRaw.courseBills || {}, appSettings.courseBills || {}),
+              areaRates: Object.assign({}, def.areaRates, idbSettingsRaw.areaRates || {}, appSettings.areaRates || {}),
+              areaStores: Object.assign({}, def.areaStores, idbSettingsRaw.areaStores || {}, appSettings.areaStores || {}),
+              staffRates: Object.assign({}, def.staffRates, idbSettingsRaw.staffRates || {}, appSettings.staffRates || {})
+            });
+            needsRerender = true;
+          }
+        }
+
+        const idbCand = extractShiftCandidate(idbShiftRaw);
+        if (idbCand && idbCand.shiftData) {
+          const idbIsNewer = (idbCand.savedAt || 0) > dataSavedAt;
+          const localIsInitial = !hasUserEdited && countFilledShiftCells(idbCand.shiftData) > countFilledShiftCells(shiftData);
+          if (idbIsNewer || localIsInitial) {
+            shiftData = mergeShiftDataSafely(shiftData, idbCand.shiftData, true);
+            dataSavedAt = Math.max(dataSavedAt, idbCand.savedAt || Date.now());
+            hasUserEdited = hasUserEdited || Boolean(idbCand.userEdited);
+            syncMonthsFromData();
+            saveData({ skipAutoPush: true, markEdited: hasUserEdited });
+            needsRerender = true;
+          }
+        }
+
+        if (idbUiRaw && typeof idbUiRaw === 'object') {
+          const savedUi = loadUiState();
+          if (!savedUi) {
+            if (idbUiRaw.area && (idbUiRaw.area === 'all' || AREAS[idbUiRaw.area])) areaSelect.value = idbUiRaw.area;
+            needsRerender = true;
+          }
+        }
+
+        if (needsRerender) {
+          syncInvoiceHeaderInputs();
+          render();
+          renderPersonalTab();
+          renderPayslipTab();
+          renderInvoiceTab();
+          renderSettingsTab();
+        }
+        updateStorageBadge();
+
+        // GAS URLが設定されていれば起動時に最新データを自動復元（入力済みセルは保護）
+        if ((appSettings.gasUrl || '').trim()) {
+          await pullFromSheet(true);
+        }
+      } catch (e) {
+        console.warn('非同期復元エラー:', e);
+      }
     }
 
     // 初期描画（エラー保護付き）
     function initApp() {
       try {
+        // 更新時の初期表示は常に当月にする
+        const currentMonthKey = getCurrentMonthKey();
+        if (MONTHS[currentMonthKey]) {
+          monthSelect.value = currentMonthKey;
+        }
+        // エリアのみ直前の選択を復元
+        const savedUi = loadUiState();
+        if (savedUi && savedUi.area && (savedUi.area === 'all' || AREAS[savedUi.area])) {
+          areaSelect.value = savedUi.area;
+        }
+        syncInvoiceHeaderInputs();
         render();
         renderPersonalTab();
         renderPayslipTab();
         renderInvoiceTab();
         renderSettingsTab();
+        updateStorageBadge();
+        hydrateAsyncStorage();
       } catch (err) {
         console.error('初期描画エラー:', err);
       }
