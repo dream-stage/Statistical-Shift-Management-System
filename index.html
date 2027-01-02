@@ -89,28 +89,6 @@
         min-width: 0 !important;
         font-size: 9px !important;
       }
-      #tab-shift .print-area > div:first-child {
-        padding: 4px 8px !important;
-      }
-      #tableTitle {
-        font-size: 14px !important;
-      }
-      #tab-shift table th {
-        padding: 3px 4px !important;
-        font-size: 11px !important;
-      }
-      #tab-shift table td {
-        padding: 1px 4px !important;
-        font-size: 10px !important;
-        line-height: 1.2 !important;
-      }
-      #tab-shift table td input {
-        padding: 1px 2px !important;
-        font-size: 10px !important;
-        line-height: 1.2 !important;
-        height: 20px !important;
-        border: none !important;
-      }
     }
     /* html2pdf（A4縦）出力時のみ適用するコンパクトスタイル */
     .pdf-export-mode {
@@ -485,10 +463,10 @@
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-500 mb-1">振込先口座</label>
-            <textarea id="setBankInfo" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2"></textarea>
-          </div>
-        </div>
-        <div class="pt-2 flex justify-end">
+        <div class="pt-2 flex flex-wrap justify-between items-center gap-3">
+          <button id="resetJanBtn" type="button" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1.5">
+            <i class="fa-solid fa-rotate-left"></i> 2027年1月のシフトを初期データに戻す
+          </button>
           <button id="saveGeneralSettingsBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition">
             基本設定を保存
           </button>
@@ -972,23 +950,13 @@
       decInput[26]=['榎本','榎本','山本']; decInput[27]=['木村','毛利','山本']; decInput[28]=['山本','山本','山本']; decInput[29]=['山本','山本','山本']; decInput[30]=['榎本','榎本','榎本'];
       decInput[31]=['榎本','榎本','榎本'];
 
-      // === 2027年1月（1日〜31日分） ===
+      // === 2027年1月（1/1〜1/5 確定分のみ登録、1/6以降は空欄で初期化） ===
       const janNishi = shifts['2027-01'].nishi;
       janNishi[1]=['秋山(美)','糸原','大塚'];
       janNishi[2]=['大塚','大塚','大塚'];
       janNishi[3]=['秋山(美)','糸原','大塚'];
       janNishi[4]=['秋山(恵)','大塚','大塚'];
       janNishi[5]=['佐川','糸原','糸原'];
-      janNishi[6]=['大塚','大塚','大塚'];
-      janNishi[7]=['大塚','糸原','大塚'];
-      janNishi[8]=['大塚','大塚','大塚'];
-      janNishi[9]=['大塚','大塚','大塚'];
-      janNishi[10]=['秋山(恵)','糸原','糸原'];
-      janNishi[11]=['秋山(美)','秋山(美)','糸原'];
-      janNishi[12]=['大塚','大塚','大塚'];
-      janNishi[13]=['大塚','大塚','大塚'];
-      janNishi[14]=['大塚','糸原','糸原'];
-      janNishi[15]=['大塚','大塚','大塚'];
 
       const janHigashi = shifts['2027-01'].higashi;
       janHigashi[1]=['大塚','大塚','大塚'];
@@ -996,16 +964,6 @@
       janHigashi[3]=['大塚','大塚','松野'];
       janHigashi[4]=['大塚','大塚','大塚'];
       janHigashi[5]=['佐川','糸原','糸原'];
-      janHigashi[6]=['糸原','糸原','糸原'];
-      janHigashi[7]=['大塚','大塚','大塚'];
-      janHigashi[8]=['渋谷','糸原','大塚'];
-      janHigashi[9]=['大塚','松井','三笘'];
-      janHigashi[10]=['大塚','糸原','糸原'];
-      janHigashi[11]=['渋谷','糸原','松野'];
-      janHigashi[12]=['松野','松野','松野'];
-      janHigashi[13]=['大塚','大塚','松野'];
-      janHigashi[14]=['大塚','糸原','糸原'];
-      janHigashi[15]=['渋谷','糸原','糸原'];
 
       const janMinami = shifts['2027-01'].minami;
       janMinami[1]=['秋山(美)','糸原','糸原'];
@@ -1013,16 +971,6 @@
       janMinami[3]=['秋山(美)','糸原','大塚'];
       janMinami[4]=['秋山(恵)','秋山(恵)','秋山(恵)'];
       janMinami[5]=['大塚','大塚','大塚'];
-      janMinami[6]=['大塚','大塚','大塚'];
-      janMinami[7]=['水上','糸原','秋山(美)'];
-      janMinami[8]=['水上','水上','秋山(美)'];
-      janMinami[9]=['大塚','大塚','大塚'];
-      janMinami[10]=['秋山(恵)','秋山(恵)','秋山(恵)'];
-      janMinami[11]=['秋山(美)','秋山(美)','糸原'];
-      janMinami[12]=['大塚','大塚','大塚'];
-      janMinami[13]=['大塚','大塚','大塚'];
-      janMinami[14]=['秋山(恵)','秋山(恵)','秋山(恵)'];
-      janMinami[15]=['水上','水上','大塚'];
 
       const janMifune = shifts['2027-01'].mifune;
       janMifune[1]=['秋山(美)','糸原','糸原'];
@@ -1030,16 +978,6 @@
       janMifune[3]=['秋山(美)','糸原','大塚'];
       janMifune[4]=['秋山(恵)','秋山(恵)','秋山(恵)'];
       janMifune[5]=['大塚','大塚','大塚'];
-      janMifune[6]=['大塚','大塚','大塚'];
-      janMifune[7]=['清水','糸原','秋山(美)'];
-      janMifune[8]=['大塚','大塚','秋山(美)'];
-      janMifune[9]=['大塚','大塚','大塚'];
-      janMifune[10]=['秋山(恵)','秋山(恵)','秋山(恵)'];
-      janMifune[11]=['秋山(美)','秋山(美)','糸原'];
-      janMifune[12]=['大塚','大塚','大塚'];
-      janMifune[13]=['大塚','大塚','大塚'];
-      janMifune[14]=['秋山(恵)','秋山(恵)','秋山(恵)'];
-      janMifune[15]=['大塚','大塚','大塚'];
 
       const janKikuyo = shifts['2027-01'].kikuyo;
       janKikuyo[1]=['大塚','大塚','松野'];
@@ -1047,16 +985,6 @@
       janKikuyo[3]=['大塚','大塚','松野'];
       janKikuyo[4]=['大塚','松野','松野'];
       janKikuyo[5]=['渋谷','松井','松井'];
-      janKikuyo[6]=['糸原','糸原','糸原'];
-      janKikuyo[7]=['大塚','大塚','三笘'];
-      janKikuyo[8]=['渋谷','糸原','糸原'];
-      janKikuyo[9]=['松井','松井','三笘'];
-      janKikuyo[10]=['大塚','大塚','三笘'];
-      janKikuyo[11]=['渋谷','糸原','松野'];
-      janKikuyo[12]=['松野','松野','松野'];
-      janKikuyo[13]=['大塚','大塚','松野'];
-      janKikuyo[14]=['松井','松井','三笘'];
-      janKikuyo[15]=['渋谷','糸原','糸原'];
 
       const janMiyakonojo = shifts['2027-01'].miyakonojo;
       janMiyakonojo[1]=['下沖','下沖','下沖'];
@@ -1064,32 +992,6 @@
       janMiyakonojo[3]=['下沖','下沖','下沖'];
       janMiyakonojo[4]=['下沖','下沖','下沖'];
       janMiyakonojo[5]=['下沖','下沖','下沖'];
-      janMiyakonojo[6]=['塩見','下沖','下沖'];
-      janMiyakonojo[7]=['下沖','下沖','中瀬'];
-      janMiyakonojo[8]=['下沖','塩見','下沖'];
-      janMiyakonojo[9]=['下沖','下沖','下沖'];
-      janMiyakonojo[10]=['下沖','下沖','下沖'];
-      janMiyakonojo[11]=['草留','塩見','塩見'];
-      janMiyakonojo[12]=['下沖','塩見','下沖'];
-      janMiyakonojo[13]=['下沖','塩見','下沖'];
-      janMiyakonojo[14]=['下沖','塩見','中瀬'];
-      janMiyakonojo[15]=['下沖','塩見','中瀬'];
-      janMiyakonojo[16]=['下沖','下沖','中瀬'];
-      janMiyakonojo[17]=['下沖','塩見','中瀬'];
-      janMiyakonojo[18]=['草留','下沖','下沖'];
-      janMiyakonojo[19]=['下沖','下沖','下沖'];
-      janMiyakonojo[20]=['下沖','塩見','下沖'];
-      janMiyakonojo[21]=['下沖','塩見','塩見'];
-      janMiyakonojo[22]=['塩見','塩見','中瀬'];
-      janMiyakonojo[23]=['下沖','下沖','中瀬'];
-      janMiyakonojo[24]=['下沖','下沖','中瀬'];
-      janMiyakonojo[25]=['下沖','下沖','下沖'];
-      janMiyakonojo[26]=['下沖','下沖','下沖'];
-      janMiyakonojo[27]=['下沖','下沖','下沖'];
-      janMiyakonojo[28]=['下沖','下沖','中瀬'];
-      janMiyakonojo[29]=['下沖','下沖','下沖'];
-      janMiyakonojo[30]=['下沖','下沖','下沖'];
-      janMiyakonojo[31]=['中瀬','中瀬','中瀬'];
 
       const janKagoshima = shifts['2027-01'].kagoshima;
       janKagoshima[1]=['尾﨑','尾﨑','池田'];
@@ -1097,32 +999,6 @@
       janKagoshima[3]=['池田','池田','池田'];
       janKagoshima[4]=['若林','若林','若林'];
       janKagoshima[5]=['尾﨑','尾﨑',''];
-      janKagoshima[6]=['尾﨑','池田','池田'];
-      janKagoshima[7]=['若林','若林','若林'];
-      janKagoshima[8]=['尾﨑','尾﨑','尾﨑'];
-      janKagoshima[9]=['若林','若林','若林'];
-      janKagoshima[10]=['尾﨑','尾﨑','尾﨑'];
-      janKagoshima[11]=['尾﨑','尾﨑','尾﨑'];
-      janKagoshima[12]=['若林','若林','若林'];
-      janKagoshima[13]=['池田','池田','池田'];
-      janKagoshima[14]=['若林','若林','若林'];
-      janKagoshima[15]=['尾﨑','尾﨑','尾﨑'];
-      janKagoshima[16]=['若林','若林','若林'];
-      janKagoshima[17]=['尾﨑','尾﨑','尾﨑'];
-      janKagoshima[18]=['尾﨑','尾﨑','尾﨑'];
-      janKagoshima[19]=['若林','若林','若林'];
-      janKagoshima[20]=['池田','池田','池田'];
-      janKagoshima[21]=['若林','若林','若林'];
-      janKagoshima[22]=['尾﨑','尾﨑','尾﨑'];
-      janKagoshima[23]=['若林','若林','若林'];
-      janKagoshima[24]=['尾﨑','尾﨑','尾﨑'];
-      janKagoshima[25]=['尾﨑','尾﨑','尾﨑'];
-      janKagoshima[26]=['若林','若林','若林'];
-      janKagoshima[27]=['池田','池田','池田'];
-      janKagoshima[28]=['若林','若林','若林'];
-      janKagoshima[29]=['尾﨑','尾﨑','尾﨑'];
-      janKagoshima[30]=['池田','若林','若林'];
-      janKagoshima[31]=['尾﨑','尾﨑','尾﨑'];
 
       const janInput = shifts['2027-01'].input;
       janInput[1]=['','榎本',''];
@@ -1130,32 +1006,6 @@
       janInput[3]=['','',''];
       janInput[4]=['水上','榎本',''];
       janInput[5]=['水上','榎本',''];
-      janInput[6]=['木村','木村','山本'];
-      janInput[7]=['山本','山本','松田'];
-      janInput[8]=['山本','榎本','松田'];
-      janInput[9]=['水上','尾﨑','松田'];
-      janInput[10]=['榎本','榎本','松田'];
-      janInput[11]=['水上','榎本','松田'];
-      janInput[12]=['榎本','榎本','榎本'];
-      janInput[13]=['木村','毛利','榎本'];
-      janInput[14]=['水上','榎本','松田'];
-      janInput[15]=['山本','榎本','松田'];
-      janInput[16]=['榎本','尾﨑','松田'];
-      janInput[17]=['山本','山本','山本'];
-      janInput[18]=['榎本','榎本','山本'];
-      janInput[19]=['榎本','榎本','榎本'];
-      janInput[20]=['木村','木村','榎本'];
-      janInput[21]=['山本','榎本','松田'];
-      janInput[22]=['水上','榎本','松田'];
-      janInput[23]=['榎本','榎本','松田'];
-      janInput[24]=['山本','榎本','松田'];
-      janInput[25]=['山本','山本','山本'];
-      janInput[26]=['榎本','榎本','山本'];
-      janInput[27]=['木村','毛利',''];
-      janInput[28]=['','',''];
-      janInput[29]=['','',''];
-      janInput[30]=['榎本','榎本','榎本'];
-      janInput[31]=['','榎本','榎本'];
 
       return shifts;
     }
@@ -1353,7 +1203,7 @@
 
       Object.keys(AREAS).forEach(aKey => {
         areaStats[aKey] = { morning: 0, noon: 0, night: 0, total: 0 };
-        const aShifts = shiftData[mKey][aKey];
+        const aShifts = (shiftData[mKey] && shiftData[mKey][aKey]) || {};
         for (let d = 1; d <= mInfo.days; d++) {
           const dayS = aShifts[d] || ['', '', ''];
           for (let s = 0; s < 3; s++) {
@@ -1386,15 +1236,28 @@
       return STAFF_COLORS[name] || 'bg-slate-100 text-slate-700 border-slate-200';
     }
 
+    let toastTimer = null;
     function showToast(msg) {
       const toast = document.getElementById('toast');
       const toastMsg = document.getElementById('toastMsg');
       if (!toast || !toastMsg) return;
       toastMsg.textContent = msg;
       toast.classList.remove('opacity-0', 'pointer-events-none');
-      setTimeout(() => {
+      toast.classList.add('opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
         toast.classList.add('opacity-0', 'pointer-events-none');
-      }, 2200);
+      }, 2800);
+    }
+
+    let autoPushTimer = null;
+    function scheduleAutoPush() {
+      if (!appSettings || !(appSettings.gasUrl || '').trim()) return;
+      if (autoPushTimer) clearTimeout(autoPushTimer);
+      autoPushTimer = setTimeout(() => {
+        pushToSheet(true);
+      }, 1500);
     }
 
     function saveData() {
@@ -1404,8 +1267,10 @@
         try {
           window.name = 'DS_SHIFT_BACKUP:' + serialized;
         } catch (wnErr) {}
+        scheduleAutoPush();
       } catch (e) {
         console.error('Failed to save to localStorage:', e);
+        showToast('ブラウザへの保存に失敗しました。ヘッダーの「送信」でバックアップしてください');
       }
     }
 
@@ -1606,6 +1471,11 @@
       const mKey = monthSelect.value;
       const aKey = areaSelect.value;
       const mInfo = MONTHS[mKey];
+      if (!mInfo) return;
+      if (!shiftData[mKey]) shiftData[mKey] = {};
+      Object.keys(AREAS).forEach(k => {
+        if (!shiftData[mKey][k]) shiftData[mKey][k] = {};
+      });
       const isAll = aKey === 'all';
       const areaName = isAll ? '全8エリア（すべて）' : AREAS[aKey];
       const areaShifts = isAll ? null : shiftData[mKey][aKey];
@@ -1653,9 +1523,10 @@
             td.className = `p-1.5 align-top text-left ${s < 2 ? 'border-r border-slate-200' : ''}`;
             const list = [];
             Object.keys(AREAS).forEach(k => {
-              const nm = ((shiftData[mKey][k][d] || [])[s] || '').trim();
+              const nm = ((shiftData[mKey][k] && shiftData[mKey][k][d] ? shiftData[mKey][k][d][s] : '') || '').trim();
               if (!nm) return;
-              list.push(`<div class="text-[11px] leading-snug mb-0.5 whitespace-nowrap"><span class="text-slate-400 mr-1">${AREAS[k]}:</span><span class="font-medium px-1.5 py-0.5 rounded border ${getStaffBadgeClass(nm.split(/[\/／]/)[0].trim())}">${nm}</span></div>`);
+              const primaryName = nm.split(/[\/／]/)[0].trim();
+              list.push(`<div class="text-[11px] leading-snug mb-0.5 whitespace-nowrap"><span class="text-slate-400 mr-1">${AREAS[k]}:</span><span class="font-medium px-1.5 py-0.5 rounded border ${getStaffBadgeClass(primaryName)}">${nm}</span></div>`);
               nm.split(/[\/／]/).map(p => p.trim()).filter(Boolean).forEach(() => {
                 totalSlots++;
               });
@@ -2420,15 +2291,15 @@
       });
     }
 
-    async function pushToSheet() {
+    async function pushToSheet(isAuto = false) {
       const url = (appSettings.gasUrl || '').trim();
       if (!url) {
-        showToast('ヘッダーの「GAS設定」でURLを設定してください');
+        if (!isAuto) showToast('ヘッダーの「GAS設定」でURLを設定してください');
         return;
       }
       const statusEl = document.getElementById('sheetSyncStatus');
       try {
-        if (statusEl) statusEl.textContent = '送信中...';
+        if (statusEl) statusEl.textContent = isAuto ? '自動保存中...' : '送信中...';
         const payload = JSON.stringify({
           action: 'save',
           shiftData,
@@ -2480,11 +2351,15 @@
             ? `保存確認済み (${timeStr} / ${sizeInfo})`
             : `送信完了・未検証 (${timeStr} / ${sizeInfo} / ${lastErr || 'no-cors'})`;
         }
-        showToast(verified ? `スプレッドシートへ保存しました (${sizeInfo})` : `送信リクエスト完了 (${sizeInfo})。GASコードが最新版かご確認ください`);
+        if (!isAuto) {
+          showToast(verified ? `スプレッドシートへ保存しました (${sizeInfo})` : `送信リクエスト完了 (${sizeInfo})。GASコードが最新版かご確認ください`);
+        }
       } catch (e) {
         console.error(e);
         if (statusEl) statusEl.textContent = `送信エラー: ${e.message || '不明なエラー'}`;
-        showToast(`送信に失敗しました: ${e.message || 'GAS URLとデプロイ権限を確認してください'}`);
+        if (!isAuto) {
+          showToast(`送信に失敗しました: ${e.message || 'GAS URLとデプロイ権限を確認してください'}`);
+        }
       }
     }
 
@@ -2857,20 +2732,23 @@ function doPost(e) {
         renderInvoiceTab();
       });
     }
-    const invoiceDueInput = document.getElementById('invoiceDueInput');
-    if (invoiceDueInput) {
-      invoiceDueInput.value = appSettings.dueDate || '';
-      invoiceDueInput.addEventListener('input', (e) => {
-        appSettings.dueDate = e.target.value;
-        saveSettings();
-        renderInvoiceTab();
-      });
-    }
 
-    // CSV出力ボタン
-    const exportCsvBtn = document.getElementById('exportCsvBtn');
-    if (exportCsvBtn) {
-      exportCsvBtn.addEventListener('click', exportToCsv);
+    // 単価・設定タブの「2027年1月のシフトを初期データに戻す」ボタン
+    const resetJanBtn = document.getElementById('resetJanBtn');
+    if (resetJanBtn) {
+      resetJanBtn.addEventListener('click', () => {
+        const initShifts = createInitialShifts();
+        if (initShifts['2027-01']) {
+          shiftData['2027-01'] = initShifts['2027-01'];
+          saveData();
+          monthSelect.value = '2027-01';
+          render();
+          renderPersonalTab();
+          renderPayslipTab();
+          renderInvoiceTab();
+          showToast('2027年1月のシフトを初期データに戻しました');
+        }
+      });
     }
 
     // 単価・設定タブの「基本設定を保存」ボタン
